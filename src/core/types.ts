@@ -49,7 +49,7 @@ export type GameEvent =
       type: number;
       points: number;
       combo: number;
-      /** 4 连出条纹球、5 连出彩色球:该格保留并变成特殊球 */
+      /** 超过 3 个球出条纹球、直线 5 连出彩色球:该格保留并变成特殊球 */
       create?: { pos: Pos; type: number; special: number };
     }
   | {

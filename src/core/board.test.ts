@@ -146,6 +146,21 @@ describe('特殊球产出', () => {
     expect(m.create?.special).toBe(Special.StripeCol);
     expect(m.create?.pos).toEqual({ r: 1, c: 0 });
   });
+  it('L 形(5 个球)产出条纹球,落在交换的那格', () => {
+    const b = make(['0010', '2304', '5103', '4235']);
+    const ev = playMove(b, { r: 0, c: 2 }, { r: 0, c: 3 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.create?.special).toBe(Special.StripeRow);
+    expect(m.create?.pos).toEqual({ r: 0, c: 2 });
+    expect(m.cells).toHaveLength(4);
+  });
+  it('3 个球的普通三连不产出特殊球', () => {
+    const b = make(['001', '230', '451']);
+    const ev = playMove(b, { r: 0, c: 2 }, { r: 1, c: 2 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.cells).toHaveLength(3);
+    expect(m.create).toBeUndefined();
+  });
   it('5 连产出彩色球,彩色球没有颜色且不会参与普通三连', () => {
     const b = make(['00100', '23040', '12345']);
     const ev = playMove(b, { r: 0, c: 2 }, { r: 1, c: 2 }, createRng(1));

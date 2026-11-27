@@ -179,16 +179,30 @@ interface Activation {
 
 const isStripe = (s: number) => s === Special.StripeRow || s === Special.StripeCol;
 
-/** 一组连线要不要产出特殊球:4 连条纹、5 连彩色。优先落在玩家刚交换的那格。 */
+/**
+ * 一组连线要不要产出特殊球:
+ * - 直线连 5 个以上:彩色球;
+ * - 其他情况只要一组超过 3 个球(4 连、L 形、T 形等):条纹球。
+ * 优先落在玩家刚交换的那格;L/T 形没有交换格时落在两条线的交叉处。
+ */
 function decideCreate(g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; special: number } | null {
-  let best: Run | null = null;
-  for (const run of g.runs) if (!best || run.cells.length > best.cells.length) best = run;
-  if (!best || best.cells.length < 4) return null;
-  const hit = best.cells.find((p) => prefer.some((q) => q.r === p.r && q.c === p.c));
-  const pos = hit ?? best.cells[Math.floor(best.cells.length / 2)];
-  if (best.cells.length >= 5) return { pos, type: RAINBOW_TYPE, special: Special.Rainbow };
-  // 横着连 4 个,产出的条纹球清一整行;竖着连 4 个清一整列
-  return { pos, type: g.type, special: best.dir === 'h' ? Special.StripeRow : Special.StripeCol };
+  let longest: Run | null = null;
+  for (const run of g.runs) if (!longest || run.cells.length > longest.cells.length) longest = run;
+  if (!longest) return null;
+  const same = (p: Pos, q: Pos) => p.r === q.r && p.c === q.c;
+  const middle = longest.cells[Math.floor(longest.cells.length / 2)];
+
+  if (longest.cells.length >= 5) {
+    const pos = longest.cells.find((p) => prefer.some((q) => same(p, q))) ?? middle;
+    return { pos, type: RAINBOW_TYPE, special: Special.Rainbow };
+  }
+  if (g.cells.length < 4) return null;
+
+  const crossing = g.cells.find((p) => g.runs.filter((run) => run.cells.some((q) => same(p, q))).length >= 2);
+  const pos = g.cells.find((p) => prefer.some((q) => same(p, q))) ?? crossing ?? middle;
+  // 横着的线清一整行,竖着的清一整列;L/T 形两条线一样长时清整行
+  const dir = longest.cells.length >= 4 ? longest.dir : 'h';
+  return { pos, type: g.type, special: dir === 'h' ? Special.StripeRow : Special.StripeCol };
 }
 
 /** 玩家这一换直接触发的特殊球(换完之后的位置上)。 */
