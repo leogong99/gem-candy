@@ -67,3 +67,42 @@ export function createGemMaterials(): THREE.MeshPhysicalMaterial[] {
       }),
   );
 }
+
+/** 彩色球:球面按角度上色成一圈彩虹,自转时颜色流动。 */
+export function createRainbowGeometry(): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(0.44, 48, 32);
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const hue = (Math.atan2(pos.getY(i), pos.getX(i)) / (Math.PI * 2) + 0.5 + pos.getZ(i) * 0.5) % 1;
+    c.setHSL(hue, 0.95, 0.58);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+export function createRainbowMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 0.12,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 0.9,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.12,
+  });
+}
+
+/** 条纹球:在宝石正面贴两条发亮的横(或竖)条,方向就是它清除的方向。 */
+export function createStripeBars(vertical: boolean): THREE.Group {
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+  for (const off of [-0.13, 0.13]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.07 : 0.62, vertical ? 0.62 : 0.07, 0.04), mat);
+    bar.position.set(vertical ? off : 0, vertical ? 0 : off, 0.3);
+    grp.add(bar);
+  }
+  return grp;
+}

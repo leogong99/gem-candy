@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Board, GameEvent, Pos } from '../core';
+import { EMPTY, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { burst } from './effects';
-import { createGemGeometries, createGemMaterials, GEM_COLORS } from './gems';
+import { createGemGeometries, createGemMaterials, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS } from './gems';
 import { Tweens, ease } from './tween';
 
 const PAD = 0.7; // 棋盘托盘比格子多出的边
@@ -20,6 +20,8 @@ export class BoardView {
   private selected: Pos | null = null;
   private geos = createGemGeometries();
   private mats = createGemMaterials();
+  private rainbowGeo = createRainbowGeometry();
+  private rainbowMat = createRainbowMaterial();
   private meshes: (THREE.Mesh | null)[] = [];
   private rows = 0;
   private cols = 0;
@@ -61,10 +63,15 @@ export class BoardView {
 
   private idx = (r: number, c: number) => r * this.cols + c;
 
-  private makeGem(type: number): THREE.Mesh {
-    const m = new THREE.Mesh(this.geos[type], this.mats[type]);
+  private makeGem(type: number, special: number = Special.None): THREE.Mesh {
+    const m =
+      special === Special.Rainbow
+        ? new THREE.Mesh(this.rainbowGeo, this.rainbowMat)
+        : new THREE.Mesh(this.geos[type], this.mats[type]);
     m.rotation.set(-0.12, 0.18, 0);
-    m.userData = { type, phase: Math.random() * 6 };
+    m.userData = { type, special, phase: Math.random() * 6 };
+    if (special === Special.StripeRow) m.add(createStripeBars(false));
+    if (special === Special.StripeCol) m.add(createStripeBars(true));
     this.root.add(m);
     return m;
   }
@@ -73,8 +80,8 @@ export class BoardView {
   sync(board: Board) {
     this.meshes.forEach((m) => m?.removeFromParent());
     this.meshes = board.cells.map((t, i) => {
-      if (t < 0) return null;
-      const m = this.makeGem(t);
+      if (t === EMPTY) return null;
+      const m = this.makeGem(t, board.specials[i]);
       m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
       return m;
     });
@@ -87,7 +94,16 @@ export class BoardView {
   /** 每帧调用:推进动画,宝石轻轻摇摆。 */
   update(dtMs: number, timeMs: number) {
     this.tweens.update(dtMs);
-    for (const m of this.meshes) if (m) m.rotation.y = 0.18 + Math.sin(timeMs / 900 + m.userData.phase) * 0.09;
+    for (const m of this.meshes) {
+      if (!m) continue;
+      if (m.userData.special === Special.Rainbow) {
+        m.rotation.z = timeMs / 650;
+        m.rotation.y = 0;
+      } else {
+        m.rotation.y = 0.18 + Math.sin(timeMs / 900 + m.userData.phase) * 0.09;
+        if (m.userData.special) m.scale.setScalar(1 + Math.sin(timeMs / 260 + m.userData.phase) * 0.04); // 特殊球呼吸
+      }
+    }
   }
 
   /** 屏幕坐标 → 格子,点在棋盘外返回 null。 */
@@ -137,6 +153,12 @@ export class BoardView {
         while (i < events.length && events[i].kind === 'match') batch.push(events[i++] as (typeof batch)[number]);
         batch.forEach(fire);
         await this.animMatch(batch);
+      } else if (e.kind === 'blast') {
+        while (i < events.length && events[i].kind === 'blast') {
+          const bl = events[i++] as Extract<GameEvent, { kind: 'blast' }>;
+          fire(bl);
+          await this.animBlast(bl);
+        }
       } else if (e.kind === 'fall') {
         const next = events[i + 1];
         const jobs = [this.animFall(e.moves)];
@@ -204,6 +226,7 @@ export class BoardView {
     let big = 0;
     for (const g of batch) {
       big = Math.max(big, g.cells.length);
+      if (g.create) jobs.push(this.animCreate(g.create));
       for (const p of g.cells) {
         const i = this.idx(p.r, p.c);
         const m = this.meshes[i];
@@ -224,6 +247,103 @@ export class BoardView {
       }
     }
     if (batch[0].combo >= 2 || big >= 4) this.shake(0.06 * Math.min(4, batch[0].combo + (big >= 4 ? 1 : 0)));
+    await Promise.all(jobs);
+  }
+
+  /** 4/5 连:被保留的那格变成特殊球,弹出来。 */
+  private async animCreate(cr: { pos: Pos; type: number; special: number }) {
+    const i = this.idx(cr.pos.r, cr.pos.c);
+    const old = this.meshes[i];
+    const at = this.cellPos(cr.pos.r, cr.pos.c);
+    old?.removeFromParent();
+    const m = this.makeGem(cr.type, cr.special);
+    m.position.copy(at);
+    this.meshes[i] = m;
+    burst(this.root, this.tweens, at, cr.special === Special.Rainbow ? 0xffffff : GEM_COLORS[cr.type], 22, 1.3);
+    await this.tweens.add(380, (t) => m.scale.setScalar(Math.max(0.001, t)), ease.outBack, 120);
+  }
+
+  private async animBlast(e: Extract<GameEvent, { kind: 'blast' }>) {
+    const o = this.cellPos(e.origin.r, e.origin.c);
+    const jobs: Promise<void>[] = [];
+    const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+
+    if (e.special === Special.StripeRow || e.special === Special.StripeCol) {
+      const horiz = e.special === Special.StripeRow;
+      const len = (horiz ? this.cols : this.rows) + 1;
+      const mat = beamMat();
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.42), mat);
+      beam.position.set(horiz ? 0 : o.x, horiz ? o.y : 0, 0.5);
+      if (!horiz) beam.rotation.z = Math.PI / 2;
+      this.root.add(beam);
+      jobs.push(
+        this.tweens
+          .add(380, (t) => {
+            beam.scale.set(Math.min(1, t * 3), 1 - Math.max(0, t - 0.4) * 1.2, 1);
+            mat.opacity = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.6;
+          })
+          .then(() => {
+            beam.removeFromParent();
+            mat.dispose();
+          }),
+      );
+    } else {
+      // 彩色球:从球心向每个目标放出闪电
+      const targets = e.cells.map((p) => ({ p, m: this.meshes[this.idx(p.r, p.c)] }));
+      for (const tg of targets) {
+        const to = this.cellPos(tg.p.r, tg.p.c);
+        const color = tg.m && tg.m.userData.type >= 0 ? GEM_COLORS[tg.m.userData.type] : 0xffffff;
+        const pts: THREE.Vector3[] = [];
+        const n = 8;
+        for (let k = 0; k <= n; k++) {
+          const v = o.clone().lerp(to, k / n);
+          if (k > 0 && k < n) v.add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.4));
+          else v.z = 0.4;
+          pts.push(v);
+        }
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+        this.root.add(line);
+        jobs.push(
+          this.tweens
+            .add(420, (t) => (mat.opacity = 1 - t))
+            .then(() => {
+              line.removeFromParent();
+              line.geometry.dispose();
+              mat.dispose();
+            }),
+        );
+      }
+    }
+
+    // 被清掉的宝石:由近到远依次炸开
+    for (const p of e.cells) {
+      const i = this.idx(p.r, p.c);
+      const m = this.meshes[i];
+      if (!m) continue;
+      this.meshes[i] = null;
+      const to = this.cellPos(p.r, p.c);
+      const delay = e.special === Special.Rainbow ? 160 : o.distanceTo(to) * 35;
+      const color = m.userData.type >= 0 ? GEM_COLORS[m.userData.type] : 0xffffff;
+      jobs.push(
+        this.tweens
+          .add(
+            260,
+            (t) => {
+              const s = t < 0.3 ? 1 + 0.35 * (t / 0.3) : 1.35 * (1 - ease.inBack((t - 0.3) / 0.7));
+              m.scale.setScalar(Math.max(0, s));
+              m.rotation.z = t * 1.5;
+            },
+            ease.linear,
+            delay,
+          )
+          .then(() => {
+            m.removeFromParent();
+          }),
+      );
+      void this.tweens.wait(delay).then(() => burst(this.root, this.tweens, to, color, 12, 1.1));
+    }
+    this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
     await Promise.all(jobs);
   }
 

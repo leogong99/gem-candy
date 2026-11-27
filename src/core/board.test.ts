@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { collapse, createBoard, findMatches, hasMoves, isValidSwap, playMove, shuffleUntilPlayable, findHint } from './board';
 import { createRng } from './rng';
-import { EMPTY, type Board } from './types';
+import { EMPTY, RAINBOW_TYPE, Special, type Board, type GameEvent } from './types';
 
 const make = (rows: string[]): Board => ({
   rows: rows.length,
   cols: rows[0].length,
   types: 6,
   cells: rows.join('').split('').map((ch) => (ch === '.' ? EMPTY : Number(ch))),
+  specials: new Array(rows.length * rows[0].length).fill(0),
 });
 
 describe('rng', () => {
@@ -115,5 +116,123 @@ describe('shuffle', () => {
     shuffleUntilPlayable(b, createRng(5));
     expect(findMatches(b)).toHaveLength(0);
     expect(hasMoves(b)).toBe(true);
+  });
+});
+
+const blasts = (ev: GameEvent[]) => ev.filter((e): e is Extract<GameEvent, { kind: 'blast' }> => e.kind === 'blast');
+const matches = (ev: GameEvent[]) => ev.filter((e): e is Extract<GameEvent, { kind: 'match' }> => e.kind === 'match');
+
+function expectSettled(b: Board) {
+  expect(findMatches(b)).toHaveLength(0);
+  expect(b.cells.includes(EMPTY)).toBe(false);
+  b.cells.forEach((v, i) => {
+    if (b.specials[i] === Special.Rainbow) expect(v).toBe(RAINBOW_TYPE);
+    else expect(v).toBeGreaterThanOrEqual(0);
+  });
+}
+
+describe('特殊球产出', () => {
+  it('横着 4 连产出清整行的条纹球,落在玩家交换的那格', () => {
+    const b = make(['0010', '2301', '5123']);
+    const ev = playMove(b, { r: 0, c: 2 }, { r: 1, c: 2 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.create).toEqual({ pos: { r: 0, c: 2 }, type: 0, special: Special.StripeRow });
+    expect(m.cells).toHaveLength(3); // 4 个里留下 1 个变成特殊球
+  });
+  it('竖着 4 连产出清整列的条纹球', () => {
+    const b = make(['01', '10', '03', '04', '52']);
+    const ev = playMove(b, { r: 1, c: 0 }, { r: 1, c: 1 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.create?.special).toBe(Special.StripeCol);
+    expect(m.create?.pos).toEqual({ r: 1, c: 0 });
+  });
+  it('5 连产出彩色球,彩色球没有颜色且不会参与普通三连', () => {
+    const b = make(['00100', '23040', '12345']);
+    const ev = playMove(b, { r: 0, c: 2 }, { r: 1, c: 2 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.create).toEqual({ pos: { r: 0, c: 2 }, type: RAINBOW_TYPE, special: Special.Rainbow });
+    expect(m.cells).toHaveLength(4);
+  });
+});
+
+describe('特殊球发动', () => {
+  it('条纹球与邻格交换,立刻清掉整行', () => {
+    const b = make(['0123', '1230', '2301']);
+    b.specials[1 * 4 + 1] = Special.StripeRow;
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(2));
+    const bl = blasts(ev)[0];
+    expect(bl.special).toBe(Special.StripeRow);
+    expect(bl.origin).toEqual({ r: 1, c: 2 });
+    expect(bl.cells).toHaveLength(4);
+    expect(bl.cells.every((p) => p.r === 1)).toBe(true);
+    expectSettled(b);
+  });
+  it('竖条纹清整列', () => {
+    const b = make(['0123', '1230', '2301']);
+    b.specials[1 * 4 + 1] = Special.StripeCol;
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(2));
+    const bl = blasts(ev)[0];
+    expect(bl.cells).toHaveLength(3);
+    expect(bl.cells.every((p) => p.c === 2)).toBe(true);
+  });
+  it('条纹球波及另一个条纹球时,会连锁发动', () => {
+    const b = make(['0123', '1230', '2301', '3012']);
+    b.specials[2 * 4 + 1] = Special.StripeRow; // 玩家交换它,清第 2 行
+    b.specials[2 * 4 + 3] = Special.StripeCol; // 在第 2 行里,被波及后清第 3 列
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(3));
+    const bs = blasts(ev);
+    expect(bs[0].special).toBe(Special.StripeRow);
+    expect(bs[1].special).toBe(Special.StripeCol);
+    expect(bs[1].origin).toEqual({ r: 2, c: 3 });
+    expect(bs[1].cells.every((p) => p.c === 3 && p.r !== 2)).toBe(true);
+    expectSettled(b);
+  });
+  it('彩色球与某色交换,清掉全盘该色和自己', () => {
+    const b = make(['0123', '1230', '2301', '3012']);
+    b.cells[1 * 4 + 1] = RAINBOW_TYPE;
+    b.specials[1 * 4 + 1] = Special.Rainbow;
+    const color = b.cells[1 * 4 + 2];
+    const expectCount = b.cells.filter((v) => v === color).length;
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(4));
+    const bl = blasts(ev)[0];
+    expect(bl.special).toBe(Special.Rainbow);
+    expect(bl.type).toBe(color);
+    expect(bl.cells).toHaveLength(expectCount + 1);
+    expectSettled(b);
+  });
+  it('两个彩色球交换,清掉全盘', () => {
+    const b = make(['0123', '1230', '2301', '3012']);
+    for (const i of [5, 6]) {
+      b.cells[i] = RAINBOW_TYPE;
+      b.specials[i] = Special.Rainbow;
+    }
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(5));
+    const bl = blasts(ev)[0];
+    expect(bl.type).toBe(-1);
+    expect(bl.cells).toHaveLength(16);
+    expectSettled(b);
+  });
+  it('彩色球可以和任意相邻格交换(哪怕颜色相同不能成三连)', () => {
+    const b = make(['0123', '1230', '2301']);
+    b.cells[0] = RAINBOW_TYPE;
+    b.specials[0] = Special.Rainbow;
+    expect(isValidSwap(b, { r: 0, c: 0 }, { r: 0, c: 1 })).toBe(true);
+  });
+});
+
+describe('特殊球随机对弈', () => {
+  it('多局对弈后棋盘始终合法,并且确实出现过特殊球', () => {
+    let seen = 0;
+    for (let s = 1; s <= 80; s++) {
+      const rng = createRng(s);
+      const b = createBoard(rng, 8, 8, 4); // 颜色少一点更容易 4/5 连
+      for (let i = 0; i < 40; i++) {
+        const h = findHint(b)!;
+        playMove(b, h[0], h[1], rng);
+        expectSettled(b);
+        seen += b.specials.filter((x) => x !== 0).length;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 });

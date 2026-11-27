@@ -44,6 +44,22 @@ export const sfx = {
     tone(f * 2, 0.18, 'sine', 0.07, undefined, 0.06);
     if (size >= 4) tone(f * 2.5, 0.3, 'sine', 0.08, undefined, 0.1);
   },
+  create: () => {
+    tone(880, 0.16, 'sine', 0.16, 1760);
+    tone(1320, 0.3, 'triangle', 0.1, undefined, 0.08);
+    tone(1760, 0.35, 'sine', 0.08, undefined, 0.16);
+  },
+  /** 条纹球:一道由低到高的嗖声 */
+  stripe: () => {
+    tone(180, 0.35, 'sawtooth', 0.09, 1400);
+    tone(360, 0.35, 'triangle', 0.08, 2200, 0.03);
+  },
+  /** 彩色球:上行琶音加闪烁 */
+  rainbow: () => {
+    SCALE.forEach((f, i) => tone(f, 0.22, 'sine', 0.12, undefined, i * 0.045));
+    tone(120, 0.5, 'sawtooth', 0.09, 900);
+    tone(2093, 0.4, 'triangle', 0.06, undefined, 0.35);
+  },
   land: () => tone(140, 0.09, 'sine', 0.14, 80),
   shuffle: () => {
     for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);

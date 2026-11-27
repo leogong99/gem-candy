@@ -1,4 +1,4 @@
-import type { GameEvent } from './core';
+import { Special, type GameEvent } from './core';
 import { sfx } from './audio/sfx';
 
 type Handler<K extends GameEvent['kind']> = (e: Extract<GameEvent, { kind: K }>) => void;
@@ -27,7 +27,13 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
   },
   match: (e) => {
     sfx.match(e.combo, e.cells.length);
-    buzz(e.cells.length >= 4 ? 25 : 12);
+    if (e.create) sfx.create();
+    buzz(e.create ? 35 : 12);
+  },
+  blast: (e) => {
+    if (e.special === Special.Rainbow) sfx.rainbow();
+    else sfx.stripe();
+    buzz([30, 30, 60]);
   },
   fall: () => sfx.land(),
   spawn: () => {},

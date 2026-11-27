@@ -1,16 +1,13 @@
 import { type Rng, randInt } from './rng';
-import { type Board, EMPTY, type FallMove, type GameEvent, type Pos, type SpawnItem } from './types';
+import { type Board, EMPTY, type FallMove, type GameEvent, type Pos, RAINBOW_TYPE, Special, type SpawnItem } from './types';
 
 const idx = (b: Board, r: number, c: number) => r * b.cols + c;
 export const getCell = (b: Board, p: Pos) => b.cells[idx(b, p.r, p.c)];
-const setCell = (b: Board, p: Pos, v: number) => {
-  b.cells[idx(b, p.r, p.c)] = v;
-};
 
 /** 创建棋盘:开局没有现成的三连,且至少有一步可走。 */
 export function createBoard(rng: Rng, rows: number, cols: number, types: number): Board {
   for (;;) {
-    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY) };
+    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0) };
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const bad = new Set<number>();
@@ -25,16 +22,26 @@ export function createBoard(rng: Rng, rows: number, cols: number, types: number)
   }
 }
 
-/** 找出所有横竖 ≥3 连,把相连的同色连线合并成一组(L/T 形算一组)。 */
-export function findMatches(b: Board): { cells: Pos[]; type: number }[] {
-  const mark = new Array<boolean>(b.cells.length).fill(false);
+export interface Run {
+  cells: Pos[];
+  dir: 'h' | 'v';
+}
+export interface MatchGroup {
+  cells: Pos[];
+  type: number;
+  runs: Run[];
+}
+
+/** 找出所有横竖 ≥3 连,把相连的同色连线合并成一组(L/T 形算一组)。彩色球和空格不参与。 */
+export function findMatches(b: Board): MatchGroup[] {
+  const runs: Run[] = [];
   for (let r = 0; r < b.rows; r++) {
     let c = 0;
     while (c < b.cols) {
       const t = b.cells[idx(b, r, c)];
       let e = c + 1;
-      while (t !== EMPTY && e < b.cols && b.cells[idx(b, r, e)] === t) e++;
-      if (t !== EMPTY && e - c >= 3) for (let k = c; k < e; k++) mark[idx(b, r, k)] = true;
+      while (t >= 0 && e < b.cols && b.cells[idx(b, r, e)] === t) e++;
+      if (t >= 0 && e - c >= 3) runs.push({ dir: 'h', cells: Array.from({ length: e - c }, (_, k) => ({ r, c: c + k })) });
       c = e;
     }
   }
@@ -43,14 +50,16 @@ export function findMatches(b: Board): { cells: Pos[]; type: number }[] {
     while (r < b.rows) {
       const t = b.cells[idx(b, r, c)];
       let e = r + 1;
-      while (t !== EMPTY && e < b.rows && b.cells[idx(b, e, c)] === t) e++;
-      if (t !== EMPTY && e - r >= 3) for (let k = r; k < e; k++) mark[idx(b, k, c)] = true;
+      while (t >= 0 && e < b.rows && b.cells[idx(b, e, c)] === t) e++;
+      if (t >= 0 && e - r >= 3) runs.push({ dir: 'v', cells: Array.from({ length: e - r }, (_, k) => ({ r: r + k, c })) });
       r = e;
     }
   }
+  const mark = new Array<boolean>(b.cells.length).fill(false);
+  for (const run of runs) for (const p of run.cells) mark[idx(b, p.r, p.c)] = true;
   // 洪水填充:相邻且同色的标记格归为一组
   const seen = new Array<boolean>(b.cells.length).fill(false);
-  const groups: { cells: Pos[]; type: number }[] = [];
+  const groups: MatchGroup[] = [];
   for (let i = 0; i < mark.length; i++) {
     if (!mark[i] || seen[i]) continue;
     const type = b.cells[i];
@@ -73,7 +82,8 @@ export function findMatches(b: Board): { cells: Pos[]; type: number }[] {
         }
       }
     }
-    groups.push({ cells, type });
+    const inGroup = new Set(cells.map((p) => idx(b, p.r, p.c)));
+    groups.push({ cells, type, runs: runs.filter((run) => inGroup.has(idx(b, run.cells[0].r, run.cells[0].c)) && b.cells[idx(b, run.cells[0].r, run.cells[0].c)] === type) });
   }
   return groups;
 }
@@ -81,15 +91,20 @@ export function findMatches(b: Board): { cells: Pos[]; type: number }[] {
 export const areAdjacent = (a: Pos, b: Pos) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
 
 function swapCells(b: Board, x: Pos, y: Pos) {
-  const t = getCell(b, x);
-  setCell(b, x, getCell(b, y));
-  setCell(b, y, t);
+  const i = idx(b, x.r, x.c);
+  const j = idx(b, y.r, y.c);
+  [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
+  [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
 }
 
-/** 这一换会不会形成消除(不改动棋盘)。 */
+/** 能不能这样换:相邻,且(涉及特殊球,或换完能成三连)。不改动棋盘。 */
 export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   if (!areAdjacent(x, y)) return false;
-  if (getCell(b, x) === getCell(b, y)) return false;
+  const i = idx(b, x.r, x.c);
+  const j = idx(b, y.r, y.c);
+  if (b.cells[i] === EMPTY || b.cells[j] === EMPTY) return false;
+  if (b.specials[i] !== Special.None || b.specials[j] !== Special.None) return true;
+  if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
   const ok = findMatches(b).length > 0;
   swapCells(b, x, y);
@@ -110,20 +125,23 @@ export function findHint(b: Board): [Pos, Pos] | null {
 
 export const hasMoves = (b: Board) => findHint(b) !== null;
 
-/** 重新洗牌,直到没有现成三连且至少有一步可走。 */
+/** 重新洗牌(特殊球跟着宝石一起动),直到没有现成三连且至少有一步可走。 */
 export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   for (let tries = 0; tries < 200; tries++) {
     for (let i = b.cells.length - 1; i > 0; i--) {
       const j = randInt(rng, i + 1);
       [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
+      [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
     }
     if (findMatches(b).length === 0 && hasMoves(b)) return;
   }
   // 洗牌实在不行就整盘重造
-  b.cells = createBoard(rng, b.rows, b.cols, b.types).cells;
+  const fresh = createBoard(rng, b.rows, b.cols, b.types);
+  b.cells = fresh.cells;
+  b.specials = fresh.specials;
 }
 
-/** 下落并补充。返回哪些宝石落了几格、哪些是新生成的。 */
+/** 下落并补充。特殊球跟着下落。返回哪些宝石落了几格、哪些是新生成的。 */
 export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: SpawnItem[] } {
   const moves: FallMove[] = [];
   const spawns: SpawnItem[] = [];
@@ -134,7 +152,9 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       if (v === EMPTY) continue;
       if (r !== write) {
         b.cells[idx(b, write, c)] = v;
+        b.specials[idx(b, write, c)] = b.specials[idx(b, r, c)];
         b.cells[idx(b, r, c)] = EMPTY;
+        b.specials[idx(b, r, c)] = 0;
         moves.push({ from: { r, c }, to: { r: write, c } });
       }
       write--;
@@ -143,15 +163,50 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
     for (let r = write; r >= 0; r--) {
       const t = randInt(rng, b.types);
       b.cells[idx(b, r, c)] = t;
+      b.specials[idx(b, r, c)] = 0;
       spawns.push({ pos: { r, c }, type: t, drop: n });
     }
   }
   return { moves, spawns };
 }
 
+interface Activation {
+  origin: Pos;
+  special: number;
+  /** 彩色球清除的颜色;-1 表示全盘 */
+  type: number;
+}
+
+const isStripe = (s: number) => s === Special.StripeRow || s === Special.StripeCol;
+
+/** 一组连线要不要产出特殊球:4 连条纹、5 连彩色。优先落在玩家刚交换的那格。 */
+function decideCreate(g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; special: number } | null {
+  let best: Run | null = null;
+  for (const run of g.runs) if (!best || run.cells.length > best.cells.length) best = run;
+  if (!best || best.cells.length < 4) return null;
+  const hit = best.cells.find((p) => prefer.some((q) => q.r === p.r && q.c === p.c));
+  const pos = hit ?? best.cells[Math.floor(best.cells.length / 2)];
+  if (best.cells.length >= 5) return { pos, type: RAINBOW_TYPE, special: Special.Rainbow };
+  // 横着连 4 个,产出的条纹球清一整行;竖着连 4 个清一整列
+  return { pos, type: g.type, special: best.dir === 'h' ? Special.StripeRow : Special.StripeCol };
+}
+
+/** 玩家这一换直接触发的特殊球(换完之后的位置上)。 */
+function forcedActivations(b: Board, x: Pos, y: Pos): Activation[] {
+  const sx = b.specials[idx(b, x.r, x.c)];
+  const sy = b.specials[idx(b, y.r, y.c)];
+  if (sx === Special.Rainbow && sy === Special.Rainbow) return [{ origin: x, special: Special.Rainbow, type: -1 }];
+  if (sx === Special.Rainbow) return [{ origin: x, special: sx, type: getCell(b, y) }];
+  if (sy === Special.Rainbow) return [{ origin: y, special: sy, type: getCell(b, x) }];
+  const out: Activation[] = [];
+  if (isStripe(sx)) out.push({ origin: x, special: sx, type: -1 });
+  if (isStripe(sy)) out.push({ origin: y, special: sy, type: -1 });
+  return out;
+}
+
 /**
  * 玩家交换两格。会修改棋盘,返回完整事件流:
- * swap → (match → fall → spawn)×连锁 → 可选 shuffle。
+ * swap → (match → blast → fall → spawn)×连锁 → 可选 shuffle。
  * 非法交换只返回 invalid-swap,棋盘不变。
  */
 export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
@@ -159,13 +214,77 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
   const events: GameEvent[] = [{ kind: 'swap', a: x, b: y }];
   swapCells(b, x, y);
   let combo = 0;
+  let first = true;
   for (;;) {
     const groups = findMatches(b);
-    if (groups.length === 0) break;
+    const queue: Activation[] = first ? forcedActivations(b, x, y) : [];
+    const prefer = first ? [x, y] : [];
+    first = false;
+    if (groups.length === 0 && queue.length === 0) break;
     combo++;
+
+    const cleared = new Set<number>();
+    const keep = new Set<number>(); // 本轮要变成特殊球的格子,不能被清掉
+    const creates: { idx: number; type: number; special: number }[] = [];
+
     for (const g of groups) {
-      events.push({ kind: 'match', cells: g.cells, type: g.type, combo, points: g.cells.length * 10 * combo });
-      for (const p of g.cells) setCell(b, p, EMPTY);
+      const cr = decideCreate(g, prefer);
+      let cells = g.cells;
+      if (cr) {
+        const ci = idx(b, cr.pos.r, cr.pos.c);
+        keep.add(ci);
+        creates.push({ idx: ci, type: cr.type, special: cr.special });
+        if (isStripe(b.specials[ci])) queue.push({ origin: cr.pos, special: b.specials[ci], type: -1 });
+        cells = g.cells.filter((p) => idx(b, p.r, p.c) !== ci);
+      }
+      for (const p of cells) {
+        const i = idx(b, p.r, p.c);
+        cleared.add(i);
+        if (isStripe(b.specials[i])) queue.push({ origin: p, special: b.specials[i], type: -1 });
+      }
+      events.push({ kind: 'match', cells, type: g.type, combo, points: cells.length * 10 * combo, create: cr ?? undefined });
+    }
+
+    // 特殊球发动,可连锁:被清到的条纹球也会发动
+    const activated = new Set<number>();
+    while (queue.length) {
+      const a = queue.shift()!;
+      const oi = idx(b, a.origin.r, a.origin.c);
+      if (activated.has(oi)) continue;
+      activated.add(oi);
+      const targets: number[] = [oi];
+      if (a.special === Special.Rainbow) {
+        for (let i = 0; i < b.cells.length; i++) if (b.cells[i] !== EMPTY && (a.type < 0 || b.cells[i] === a.type)) targets.push(i);
+      } else if (a.special === Special.StripeRow) {
+        for (let c = 0; c < b.cols; c++) targets.push(idx(b, a.origin.r, c));
+      } else {
+        for (let r = 0; r < b.rows; r++) targets.push(idx(b, r, a.origin.c));
+      }
+      const fresh = [...new Set(targets)].filter((i) => b.cells[i] !== EMPTY && !cleared.has(i) && !keep.has(i));
+      for (const i of fresh) {
+        cleared.add(i);
+        if (isStripe(b.specials[i]) && !activated.has(i)) {
+          queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: b.specials[i], type: -1 });
+        }
+      }
+      events.push({
+        kind: 'blast',
+        origin: a.origin,
+        special: a.special,
+        type: a.type,
+        cells: fresh.map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })),
+        points: fresh.length * 10 * combo,
+        combo,
+      });
+    }
+
+    for (const i of cleared) {
+      b.cells[i] = EMPTY;
+      b.specials[i] = 0;
+    }
+    for (const cr of creates) {
+      b.cells[cr.idx] = cr.type;
+      b.specials[cr.idx] = cr.special;
     }
     const { moves, spawns } = collapse(b, rng);
     if (moves.length) events.push({ kind: 'fall', moves });
@@ -173,7 +292,7 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
   }
   if (!hasMoves(b)) {
     shuffleUntilPlayable(b, rng);
-    events.push({ kind: 'shuffle', cells: [...b.cells] });
+    events.push({ kind: 'shuffle', cells: [...b.cells], specials: [...b.specials] });
   }
   return events;
 }

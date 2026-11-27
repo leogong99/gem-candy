@@ -1,4 +1,4 @@
-import { createBoard, createRng, findHint, playMove, type Board, type Pos } from './core';
+import { createBoard, createRng, findHint, playMove, RAINBOW_TYPE, Special, type Board, type Pos } from './core';
 import { unlockAudio, sfx } from './audio/sfx';
 import { BoardView } from './render/boardView';
 import { FpsPanel } from './debug/fpsPanel';
@@ -9,6 +9,16 @@ const comboEl = document.getElementById('combo')!;
 const view = new BoardView(host);
 const rng = createRng(Math.floor(Math.random() * 1e9));
 const board: Board = createBoard(rng, 8, 8, 6);
+// ?special:开局放上条纹球和彩色球,方便检查特殊球的效果
+if (new URLSearchParams(location.search).has('special')) {
+  const put = (r: number, c: number, sp: number) => {
+    board.specials[r * board.cols + c] = sp;
+    if (sp === Special.Rainbow) board.cells[r * board.cols + c] = RAINBOW_TYPE;
+  };
+  put(6, 1, Special.StripeRow);
+  put(2, 6, Special.StripeCol);
+  put(4, 3, Special.Rainbow);
+}
 view.build(board);
 
 let score = 0;
@@ -32,6 +42,11 @@ async function attempt(a: Pos, b: Pos) {
   selected = null;
   const events = playMove(board, a, b, rng);
   await view.play(events, board, (e) => {
+    if (e.kind === 'blast') {
+      score += e.points;
+      scoreEl.textContent = String(score);
+      showCombo(e.combo);
+    }
     if (e.kind === 'match') {
       score += e.points;
       scoreEl.textContent = String(score);
@@ -107,7 +122,10 @@ view.renderer.setAnimationLoop((time) => {
 if (params.has('autoplay') || params.has('bench')) {
   const loop = async () => {
     if (!busy) {
-      const h = findHint(board);
+      // 有特殊球就先拿它换,演示用
+      const si = board.specials.findIndex((x) => x !== Special.None);
+      const sp: Pos | null = si >= 0 ? { r: Math.floor(si / board.cols), c: si % board.cols } : null;
+      const h = sp ? ([sp, { r: sp.r, c: sp.c + (sp.c + 1 < board.cols ? 1 : -1) }] as [Pos, Pos]) : findHint(board);
       if (h) await attempt(h[0], h[1]);
     }
     setTimeout(loop, params.has('bench') ? 100 : 400);

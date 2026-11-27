@@ -4,14 +4,26 @@ export interface Pos {
 }
 
 export const EMPTY = -1;
+/** 彩色球没有颜色,用这个值占位;它不会参与普通三连。 */
+export const RAINBOW_TYPE = -2;
+
+/** 特殊球种类,存在 Board.specials 里。 */
+export const Special = {
+  None: 0,
+  StripeRow: 1, // 消除时清掉所在整行
+  StripeCol: 2, // 消除时清掉所在整列
+  Rainbow: 3, // 和某色交换,清掉全盘该色;两个彩色球交换,清掉全盘
+} as const;
 
 export interface Board {
   rows: number;
   cols: number;
   /** 宝石种类数,取值 0..types-1 */
   types: number;
-  /** 行优先,下标 = r * cols + c */
+  /** 行优先,下标 = r * cols + c。EMPTY 为空,RAINBOW_TYPE 为彩色球 */
   cells: number[];
+  /** 与 cells 一一对应,取值见 Special */
+  specials: number[];
 }
 
 export interface FallMove {
@@ -30,7 +42,28 @@ export interface SpawnItem {
 export type GameEvent =
   | { kind: 'swap'; a: Pos; b: Pos }
   | { kind: 'invalid-swap'; a: Pos; b: Pos }
-  | { kind: 'match'; cells: Pos[]; type: number; points: number; combo: number }
+  | {
+      kind: 'match';
+      /** 被消掉的格子(不含正在产出特殊球的那一格) */
+      cells: Pos[];
+      type: number;
+      points: number;
+      combo: number;
+      /** 4 连出条纹球、5 连出彩色球:该格保留并变成特殊球 */
+      create?: { pos: Pos; type: number; special: number };
+    }
+  | {
+      kind: 'blast';
+      /** 特殊球发动的位置 */
+      origin: Pos;
+      special: number;
+      /** 彩色球清除的颜色,-1 表示全盘 */
+      type: number;
+      /** 这次额外清掉的格子 */
+      cells: Pos[];
+      points: number;
+      combo: number;
+    }
   | { kind: 'fall'; moves: FallMove[] }
   | { kind: 'spawn'; items: SpawnItem[] }
-  | { kind: 'shuffle'; cells: number[] };
+  | { kind: 'shuffle'; cells: number[]; specials: number[] };
