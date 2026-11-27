@@ -171,35 +171,46 @@ describe('特殊球产出', () => {
 });
 
 describe('特殊球发动', () => {
-  it('条纹球与邻格交换,立刻清掉整行', () => {
-    const b = make(['0123', '1230', '2301']);
-    b.specials[1 * 4 + 1] = Special.StripeRow;
+  it('条纹球不能靠交换直接发动:换完没有三连就弹回', () => {
+    const b = make(['012', '345', '012']);
+    b.specials[0] = Special.StripeRow;
+    expect(isValidSwap(b, { r: 0, c: 0 }, { r: 0, c: 1 })).toBe(false);
+    const ev = playMove(b, { r: 0, c: 0 }, { r: 0, c: 1 }, createRng(1));
+    expect(ev[0].kind).toBe('invalid-swap');
+  });
+  it('条纹球连成三个被消掉时,发动并清整行', () => {
+    const b = make(['34512', '10200', '45321']);
+    b.specials[1 * 5 + 1] = Special.StripeRow;
     const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(2));
+    const m = matches(ev)[0];
+    expect(m.cells).toHaveLength(3);
     const bl = blasts(ev)[0];
     expect(bl.special).toBe(Special.StripeRow);
     expect(bl.origin).toEqual({ r: 1, c: 2 });
-    expect(bl.cells).toHaveLength(4);
+    expect(bl.cells).toHaveLength(2); // 整行 5 个,其中 3 个已在三连里
     expect(bl.cells.every((p) => p.r === 1)).toBe(true);
     expectSettled(b);
   });
-  it('竖条纹清整列', () => {
-    const b = make(['0123', '1230', '2301']);
-    b.specials[1 * 4 + 1] = Special.StripeCol;
-    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(2));
+  it('竖条纹连成三个被消掉时,清整列', () => {
+    const b = make(['314', '503', '452', '304', '503']);
+    b.specials[1 * 3 + 1] = Special.StripeCol;
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 2, c: 1 }, createRng(2));
     const bl = blasts(ev)[0];
-    expect(bl.cells).toHaveLength(3);
-    expect(bl.cells.every((p) => p.c === 2)).toBe(true);
+    expect(bl.special).toBe(Special.StripeCol);
+    expect(bl.cells).toHaveLength(2);
+    expect(bl.cells.every((p) => p.c === 1)).toBe(true);
+    expectSettled(b);
   });
   it('条纹球波及另一个条纹球时,会连锁发动', () => {
-    const b = make(['0123', '1230', '2301', '3012']);
-    b.specials[2 * 4 + 1] = Special.StripeRow; // 玩家交换它,清第 2 行
-    b.specials[2 * 4 + 3] = Special.StripeCol; // 在第 2 行里,被波及后清第 3 列
-    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(3));
+    const b = make(['34512', '10200', '45321']);
+    b.specials[1 * 5 + 1] = Special.StripeRow;
+    b.specials[1 * 5 + 0] = Special.StripeCol; // 在第 1 行里,被波及后清第 0 列
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(3));
     const bs = blasts(ev);
     expect(bs[0].special).toBe(Special.StripeRow);
     expect(bs[1].special).toBe(Special.StripeCol);
-    expect(bs[1].origin).toEqual({ r: 2, c: 3 });
-    expect(bs[1].cells.every((p) => p.c === 3 && p.r !== 2)).toBe(true);
+    expect(bs[1].origin).toEqual({ r: 1, c: 0 });
+    expect(bs[1].cells.every((p) => p.c === 0 && p.r !== 1)).toBe(true);
     expectSettled(b);
   });
   it('彩色球与某色交换,清掉全盘该色和自己', () => {

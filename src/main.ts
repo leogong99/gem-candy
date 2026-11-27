@@ -122,8 +122,8 @@ view.renderer.setAnimationLoop((time) => {
 if (params.has('autoplay') || params.has('bench')) {
   const loop = async () => {
     if (!busy) {
-      // 有特殊球就先拿它换,演示用
-      const si = board.specials.findIndex((x) => x !== Special.None);
+      // 有彩色球就先拿它换,演示用(条纹球必须连成三个,走普通提示步)
+      const si = board.specials.findIndex((x) => x === Special.Rainbow);
       const sp: Pos | null = si >= 0 ? { r: Math.floor(si / board.cols), c: si % board.cols } : null;
       const h = sp ? ([sp, { r: sp.r, c: sp.c + (sp.c + 1 < board.cols ? 1 : -1) }] as [Pos, Pos]) : findHint(board);
       if (h) await attempt(h[0], h[1]);

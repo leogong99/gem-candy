@@ -97,13 +97,13 @@ function swapCells(b: Board, x: Pos, y: Pos) {
   [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
 }
 
-/** 能不能这样换:相邻,且(涉及特殊球,或换完能成三连)。不改动棋盘。 */
+/** 能不能这样换:相邻,且(涉及彩色球,或换完能成三连)。条纹球和普通球一样,必须连成三个才能消。不改动棋盘。 */
 export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   if (!areAdjacent(x, y)) return false;
   const i = idx(b, x.r, x.c);
   const j = idx(b, y.r, y.c);
   if (b.cells[i] === EMPTY || b.cells[j] === EMPTY) return false;
-  if (b.specials[i] !== Special.None || b.specials[j] !== Special.None) return true;
+  if (b.specials[i] === Special.Rainbow || b.specials[j] === Special.Rainbow) return true;
   if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
   const ok = findMatches(b).length > 0;
@@ -205,17 +205,14 @@ function decideCreate(g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; s
   return { pos, type: g.type, special: dir === 'h' ? Special.StripeRow : Special.StripeCol };
 }
 
-/** 玩家这一换直接触发的特殊球(换完之后的位置上)。 */
+/** 玩家这一换直接触发的特殊球:只有彩色球能靠交换发动,条纹球必须连成三个(换完之后的位置上)。 */
 function forcedActivations(b: Board, x: Pos, y: Pos): Activation[] {
   const sx = b.specials[idx(b, x.r, x.c)];
   const sy = b.specials[idx(b, y.r, y.c)];
   if (sx === Special.Rainbow && sy === Special.Rainbow) return [{ origin: x, special: Special.Rainbow, type: -1 }];
   if (sx === Special.Rainbow) return [{ origin: x, special: sx, type: getCell(b, y) }];
   if (sy === Special.Rainbow) return [{ origin: y, special: sy, type: getCell(b, x) }];
-  const out: Activation[] = [];
-  if (isStripe(sx)) out.push({ origin: x, special: sx, type: -1 });
-  if (isStripe(sy)) out.push({ origin: y, special: sy, type: -1 });
-  return out;
+  return [];
 }
 
 /**
