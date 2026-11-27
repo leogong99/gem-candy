@@ -126,10 +126,25 @@ describe('关卡生成', () => {
     expect(getLevel(1).types).toBeLessThanOrEqual(getLevel(60).types);
     const score = (n: number) => getLevel(n).goals.find((g) => g.kind === 'score')!.target;
     // 同一形状、同一颜色数下(相隔 8 关,形状轮回),目标越来越高
-    expect(score(33)).toBeGreaterThan(score(17));
-    expect(score(65)).toBeGreaterThan(score(33));
-    expect(score(97)).toBeGreaterThan(score(65));
+    expect(score(49)).toBeGreaterThan(score(25));
+    expect(score(73)).toBeGreaterThan(score(49));
+    expect(score(97)).toBeGreaterThan(score(73));
     expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map((n) => getLevel(n).shape)).size).toBe(8);
+  });
+  it('有打冰目标的关一定有冰,实际冰封数量就是目标', () => {
+    let seen = 0;
+    for (let n = 1; n <= 60; n++) {
+      const lv = getLevel(n);
+      const game = new Game(lv);
+      const goal = game.goals.findIndex((g) => g.kind === 'ice');
+      if (goal >= 0) {
+        seen++;
+        expect(lv.ice).toBeDefined();
+        expect(game.goals[goal].target).toBe(game.board.ice.filter((x) => x > 0).length);
+        expect(game.goals[goal].target).toBeGreaterThan(0);
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
   });
   it('每 4 关有一关限时', () => {
     expect(getLevel(4).limit.kind).toBe('time');

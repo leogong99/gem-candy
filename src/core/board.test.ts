@@ -9,6 +9,7 @@ const make = (rows: string[]): Board => ({
   types: 6,
   cells: rows.join('').split('').map((ch) => (ch === '.' ? EMPTY : Number(ch))),
   specials: new Array(rows.length * rows[0].length).fill(0),
+  ice: new Array(rows.length * rows[0].length).fill(0),
 });
 
 describe('rng', () => {
@@ -260,5 +261,81 @@ describe('特殊球随机对弈', () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
+  });
+});
+
+describe('冰封球', () => {
+  const base = () => make(['34512', '10200', '45321']);
+  it('被三连消到一次只掉一层冰,球留在原地', () => {
+    const b = base();
+    b.ice[1 * 5 + 4] = 2;
+    const ev = playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.cells).toHaveLength(2);
+    expect(m.frozen).toEqual([{ pos: { r: 1, c: 4 }, left: 1 }]);
+    expect(m.thawed).toBeUndefined();
+    expect(m.points).toBe(2 * 10 + 5);
+  });
+  it('最后一层冰被打掉时,球一起消掉', () => {
+    const b = base();
+    b.ice[1 * 5 + 4] = 1;
+    const m = matches(playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(1)))[0];
+    expect(m.cells).toHaveLength(3);
+    expect(m.thawed).toEqual([{ r: 1, c: 4 }]);
+    expect(m.frozen).toBeUndefined();
+  });
+  it('冰封的球不能被交换,哪怕对方是彩色球', () => {
+    const b = base();
+    b.ice[1 * 5 + 2] = 2;
+    expect(isValidSwap(b, { r: 1, c: 1 }, { r: 1, c: 2 })).toBe(false);
+    b.cells[1 * 5 + 1] = RAINBOW_TYPE;
+    b.specials[1 * 5 + 1] = Special.Rainbow;
+    expect(isValidSwap(b, { r: 1, c: 1 }, { r: 1, c: 2 })).toBe(false);
+    expect(playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(1))[0].kind).toBe('invalid-swap');
+  });
+  it('全是冰封球的连线不算消除,要有普通球参与', () => {
+    const b = make(['000', '123', '451']);
+    for (const i of [0, 1, 2]) b.ice[i] = 2;
+    expect(findMatches(b)).toHaveLength(0);
+    b.ice[2] = 0;
+    expect(findMatches(b)).toHaveLength(1);
+  });
+  it('冰跟着球一起下落', () => {
+    const b = make(['0', '.', '2']);
+    b.cells[2] = 2;
+    b.ice[0] = 2;
+    collapse(b, createRng(1));
+    expect(b.ice).toEqual([0, 2, 0]);
+  });
+  it('彩色球清某色时,冰封的同色球只掉一层冰', () => {
+    const b = make(['0123', '1230', '2301', '3012']);
+    b.cells[5] = RAINBOW_TYPE;
+    b.specials[5] = Special.Rainbow;
+    const color = b.cells[6]; // 与彩色球交换的格子
+    const frozenIdx = b.cells.findIndex((v, i) => v === color && i !== 6);
+    b.ice[frozenIdx] = 2;
+    const total = b.cells.filter((v) => v === color).length;
+    const bl = blasts(playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(4)))[0];
+    expect(bl.frozen).toHaveLength(1);
+    expect(bl.frozen![0].left).toBe(1);
+    expect(bl.cells).toHaveLength(total - 1 + 1); // 同色球少一个(冰封的),加上彩色球自己
+  });
+  it('冰封关随机对弈:冰层只减不增,棋盘始终合法', () => {
+    for (let s = 1; s <= 30; s++) {
+      const rng = createRng(s);
+      const b = createBoard(rng, 8, 8, 5);
+      for (let k = 0; k < 10; k++) b.ice[Math.floor(rng() * 64)] = 2;
+      for (let i = 0; i < 25; i++) {
+        const before = b.ice.reduce((x, y) => x + y, 0);
+        const h = findHint(b);
+        if (!h) break;
+        playMove(b, h[0], h[1], rng);
+        expect(b.ice.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(before);
+        expect(b.cells.includes(EMPTY)).toBe(false);
+        b.cells.forEach((v, j) => {
+          if (b.ice[j] > 0) expect(v).toBeGreaterThanOrEqual(0); // 冰里一定有普通球
+        });
+      }
+    }
   });
 });

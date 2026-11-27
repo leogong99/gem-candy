@@ -106,3 +106,37 @@ export function createStripeBars(vertical: boolean): THREE.Group {
   }
   return grp;
 }
+
+/** 冰壳:一块圆角半透明冰,罩在宝石外面。冰层越多越厚实(越不透明)。 */
+export function createIceAssets() {
+  const h = 0.47;
+  const r = 0.2;
+  const s = new THREE.Shape();
+  s.moveTo(-h + r, -h);
+  s.lineTo(h - r, -h);
+  s.quadraticCurveTo(h, -h, h, -h + r);
+  s.lineTo(h, h - r);
+  s.quadraticCurveTo(h, h, h - r, h);
+  s.lineTo(-h + r, h);
+  s.quadraticCurveTo(-h, h, -h, h - r);
+  s.lineTo(-h, -h + r);
+  s.quadraticCurveTo(-h, -h, -h + r, -h);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 4 });
+  geo.center();
+  const mk = (opacity: number) =>
+    new THREE.MeshPhysicalMaterial({
+      color: 0x8fd4ff,
+      roughness: 0.06,
+      clearcoat: 1,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      emissive: 0x3aa6d8,
+      emissiveIntensity: 0.3,
+      envMapIntensity: 1.2,
+    });
+  const edges = new THREE.EdgesGeometry(geo, 35);
+  return { geo, edges, mats: [mk(0), mk(0.46), mk(0.6), mk(0.72)] };
+}
+
+export const ICE_COLOR = 0xbfeaff;

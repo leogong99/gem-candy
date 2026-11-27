@@ -44,13 +44,14 @@ function goalHtml(g: Goal, v: number, done: boolean) {
   if (g.kind === 'score') label = `得分 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'clear') label = `<span class="dot" style="background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>消除 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'make') label = `合成特殊球 ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'ice') label = `❄ 打碎冰球 ${Math.min(v, g.target)}/${g.target}`;
   return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
 }
 
 function renderHud() {
   $('lvl').textContent = String(game.config.id);
   $('score').textContent = String(shown.score);
-  $('goals').innerHTML = game.config.goals.map((g, i) => goalHtml(g, shown.value(i), shown.done(i))).join('');
+  $('goals').innerHTML = game.goals.map((g, i) => goalHtml(g, shown.value(i), shown.done(i))).join('');
   const timed = game.config.limit.kind === 'time';
   $('limitK').textContent = timed ? '时间' : '步数';
   $('limit').textContent = timed ? fmtTime(game.timeLeft) : String(game.movesLeft);
@@ -71,6 +72,7 @@ function showCombo(n: number) {
 function goalLine(g: Goal) {
   if (g.kind === 'score') return `得分达到 ${g.target}`;
   if (g.kind === 'clear') return `消除 ${g.target} 个<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>宝石`;
+  if (g.kind === 'ice') return `❄ 打碎 ${g.target} 个冰封的球(要消好几次)`;
   return `合成 ${g.target} 个特殊球`;
 }
 
@@ -84,7 +86,7 @@ function showIntro() {
   const c = game.config;
   const limit = c.limit.kind === 'moves' ? `${c.limit.value} 步内` : `${c.limit.value} 秒内(限时)`;
   showCard(`<h2>第 ${c.id} 关</h2><div class="sub">${SHAPE_LABEL[c.shape]}棋盘 · ${c.types} 种宝石</div>
-    <ul><li>${limit}完成:</li>${c.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
+    <ul><li>${limit}完成:</li>${game.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
     <div class="btns"><button id="go">开始</button></div>`);
   $('go').onclick = () => {
     unlockAudio();
@@ -112,7 +114,7 @@ function showResult(won: boolean, stars: number) {
 function startLevel(n: number) {
   levelNo = n;
   game = new Game(getLevel(n));
-  shown = new Tally(game.config.goals);
+  shown = new Tally(game.goals);
   if (params.has('special')) debugSpecials();
   view.build(game.board);
   selected = null;
@@ -170,6 +172,7 @@ async function attempt(a: Pos, b: Pos) {
 // ---- 输入:点选后点相邻格,或直接拖动 ----
 const canvas = view.renderer.domElement;
 let start: { cell: Pos; x: number; y: number } | null = null;
+const isFrozen = (p: Pos) => game.board.ice[p.r * game.board.cols + p.c] > 0;
 const canPlay = () => started && !busy && game.status === 'playing';
 
 canvas.addEventListener('pointerdown', (ev) => {
@@ -177,6 +180,13 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (!canPlay()) return;
   const cell = view.pickCell(ev.clientX, ev.clientY);
   if (!cell) return;
+  if (isFrozen(cell)) {
+    // 冻住的球动不了
+    void view.wiggle(cell);
+    sfx.invalid();
+    start = null;
+    return;
+  }
   start = { cell, x: ev.clientX, y: ev.clientY };
   if (selected && adjacent(selected, cell)) {
     start = null;

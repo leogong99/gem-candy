@@ -33,29 +33,38 @@ export const shapeFor = (n: number): ShapeName => SHAPE_CYCLE[(n - 1) % SHAPE_CY
 /** 每 4 关有一关限时,其余限步。 */
 export const isTimed = (n: number) => n >= 4 && n % 4 === 0;
 
+/** 冰封关的冰:数量随关卡增加,15 关后冰变成 3 层。 */
+const iceFor = (n: number) => ({ count: Math.min(14, 4 + Math.floor(n / 6)), layers: n < 15 ? 2 : 3 });
+
 export function getLevel(n: number): LevelConfig {
   const d = difficulty(n);
   const shape = shapeFor(n);
   const types = typesFor(n);
   const base = BASE[shape][types];
-  // 相当于多少步;限时关把它换算成秒
-  const moves = Math.round(clamp(26 - n * 0.25, 16, 26));
+  const kind = n % 6; // 目标轮换:1 得分,2 消色,3 打冰,4 得分+消色,5 合成,0 打冰+得分
+  const hasIceGoal = n >= 3 && (kind === 3 || kind === 0);
+  const ice = hasIceGoal ? iceFor(n) : n >= 8 && n % 2 === 0 ? { count: 3, layers: 2 } : undefined; // 非冰关偶尔也有冰当障碍
+
+  // 相当于多少步;限时关把它换算成秒。冰关要多打几次,步数给多一些
+  let moves = Math.round(clamp(26 - n * 0.25, 16, 26));
+  if (hasIceGoal && ice) moves = Math.round(Math.min(40, 18 + ice.count * ice.layers * 0.8) * (1 - 0.25 * d));
   // 目标相对基准的倍数:0.55 → 1.55(40 关),之后继续缓慢上升,封顶 2.2
   const factor = Math.min(2.2, 0.55 + d + 0.01 * Math.max(0, n - 41));
   const limit = isTimed(n)
     ? { kind: 'time' as const, value: Math.round(moves * (2.8 - 0.8 * d)) }
     : { kind: 'moves' as const, value: moves };
 
-  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor) });
+  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor * (hasIceGoal ? 0.6 : 1)) });
   const clearGoal = (): Goal => ({
     kind: 'clear',
     type: (n * 7) % types,
     target: Math.max(8, Math.round((moves * base.cleared * factor) / types)),
   });
   const makeGoal = (): Goal => ({ kind: 'make', target: 2 + Math.min(6, Math.floor(n / 5)) });
+  const iceGoal = (): Goal => ({ kind: 'ice', target: ice?.count ?? 0 });
 
   let goals: Goal[];
-  switch (n % 4) {
+  switch (kind) {
     case 1:
       goals = [scoreGoal()];
       break;
@@ -63,10 +72,16 @@ export function getLevel(n: number): LevelConfig {
       goals = [clearGoal()];
       break;
     case 3:
-      goals = n >= 3 ? [makeGoal()] : [scoreGoal()];
+      goals = n >= 3 ? [iceGoal()] : [scoreGoal()];
+      break;
+    case 4:
+      goals = [scoreGoal(), clearGoal()];
+      break;
+    case 5:
+      goals = [makeGoal()];
       break;
     default:
-      goals = [scoreGoal(), clearGoal()];
+      goals = n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
   }
-  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals };
+  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice };
 }

@@ -72,6 +72,16 @@ export const sfx = {
     tone(262, 0.6, 'triangle', 0.13, 196, 0.44);
   },
   tick: () => tone(1000, 0.05, 'square', 0.04),
+  /** 冰壳裂开:短促清脆的"咔" */
+  iceHit: () => {
+    tone(2400, 0.06, 'square', 0.05, 1300);
+    tone(1700, 0.1, 'triangle', 0.07, 900, 0.02);
+  },
+  /** 冰壳碎裂:玻璃一样的叮铃 */
+  iceBreak: () => {
+    [2093, 2637, 3136, 3951].forEach((f, i) => tone(f, 0.25, 'sine', 0.07, f * 0.8, i * 0.03));
+    tone(900, 0.12, 'square', 0.04, 400);
+  },
   land: () => tone(140, 0.09, 'sine', 0.14, 80),
   shuffle: () => {
     for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);

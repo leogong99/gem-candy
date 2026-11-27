@@ -24,7 +24,7 @@ export function columnSpan(b: Board, c: number): { top: number; bottom: number }
 /** 创建棋盘:开局没有现成的三连,且至少有一步可走。mask 为 false 的格子是洞(异形棋盘)。 */
 export function createBoard(rng: Rng, rows: number, cols: number, types: number, mask?: boolean[]): Board {
   for (;;) {
-    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0) };
+    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0), ice: new Array(rows * cols).fill(0) };
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (mask && !mask[r * cols + c]) {
@@ -78,6 +78,10 @@ export function findMatches(b: Board): MatchGroup[] {
     }
   }
   const mark = new Array<boolean>(b.cells.length).fill(false);
+  // 全是冰封球的连线不算:至少要有一个普通球参与,冰才会被打到
+  const live = runs.filter((run) => run.cells.some((p) => b.ice[idx(b, p.r, p.c)] === 0));
+  runs.length = 0;
+  runs.push(...live);
   for (const run of runs) for (const p of run.cells) mark[idx(b, p.r, p.c)] = true;
   // 洪水填充:相邻且同色的标记格归为一组
   const seen = new Array<boolean>(b.cells.length).fill(false);
@@ -117,6 +121,7 @@ function swapCells(b: Board, x: Pos, y: Pos) {
   const j = idx(b, y.r, y.c);
   [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
   [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
+  [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
 }
 
 /** 能不能这样换:相邻,且(涉及彩色球,或换完能成三连)。条纹球和普通球一样,必须连成三个才能消。不改动棋盘。 */
@@ -125,6 +130,7 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   const i = idx(b, x.r, x.c);
   const j = idx(b, y.r, y.c);
   if (!isPresent(b.cells[i]) || !isPresent(b.cells[j])) return false;
+  if (b.ice[i] > 0 || b.ice[j] > 0) return false; // 冰封的球动不了
   if (b.specials[i] === Special.Rainbow || b.specials[j] === Special.Rainbow) return true;
   if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
@@ -159,6 +165,7 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
       const j = slots[randInt(rng, k + 1)];
       [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
       [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
+      [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
     }
     if (findMatches(b).length === 0 && hasMoves(b)) return;
   }
@@ -166,6 +173,7 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   const fresh = createBoard(rng, b.rows, b.cols, b.types, b.cells.map((v) => v !== HOLE));
   b.cells = fresh.cells;
   b.specials = fresh.specials;
+  b.ice = fresh.ice;
 }
 
 /** 下落并补充。特殊球跟着下落;每列只在自己的可玩区间内下落,新球从棋盘上方掉进来。 */
@@ -182,8 +190,10 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       if (r !== write) {
         b.cells[idx(b, write, c)] = v;
         b.specials[idx(b, write, c)] = b.specials[idx(b, r, c)];
+        b.ice[idx(b, write, c)] = b.ice[idx(b, r, c)];
         b.cells[idx(b, r, c)] = EMPTY;
         b.specials[idx(b, r, c)] = 0;
+        b.ice[idx(b, r, c)] = 0;
         moves.push({ from: { r, c }, to: { r: write, c } });
       }
       write--;
@@ -193,6 +203,7 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       const t = randInt(rng, b.types);
       b.cells[idx(b, r, c)] = t;
       b.specials[idx(b, r, c)] = 0;
+      b.ice[idx(b, r, c)] = 0;
       // 从整个棋盘上沿之外掉下来
       spawns.push({ pos: { r, c }, type: t, drop: n + span.top });
     }
@@ -215,21 +226,25 @@ const isStripe = (s: number) => s === Special.StripeRow || s === Special.StripeC
  * - 其他情况只要一组超过 3 个球(4 连、L 形、T 形等):条纹球。
  * 优先落在玩家刚交换的那格;L/T 形没有交换格时落在两条线的交叉处。
  */
-function decideCreate(g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; special: number } | null {
+function decideCreate(b: Board, g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; special: number } | null {
   let longest: Run | null = null;
   for (const run of g.runs) if (!longest || run.cells.length > longest.cells.length) longest = run;
   if (!longest) return null;
   const same = (p: Pos, q: Pos) => p.r === q.r && p.c === q.c;
-  const middle = longest.cells[Math.floor(longest.cells.length / 2)];
+  const free = (p: Pos) => b.ice[idx(b, p.r, p.c)] === 0; // 特殊球不能落在冰封的格子上
+  const freeLongest = longest.cells.filter(free);
+  const middle = freeLongest[Math.floor(freeLongest.length / 2)];
 
   if (longest.cells.length >= 5) {
-    const pos = longest.cells.find((p) => prefer.some((q) => same(p, q))) ?? middle;
-    return { pos, type: RAINBOW_TYPE, special: Special.Rainbow };
+    const pos = freeLongest.find((p) => prefer.some((q) => same(p, q))) ?? middle;
+    return pos ? { pos, type: RAINBOW_TYPE, special: Special.Rainbow } : null;
   }
   if (g.cells.length < 4) return null;
 
-  const crossing = g.cells.find((p) => g.runs.filter((run) => run.cells.some((q) => same(p, q))).length >= 2);
-  const pos = g.cells.find((p) => prefer.some((q) => same(p, q))) ?? crossing ?? middle;
+  const freeCells = g.cells.filter(free);
+  const crossing = freeCells.find((p) => g.runs.filter((run) => run.cells.some((q) => same(p, q))).length >= 2);
+  const pos = freeCells.find((p) => prefer.some((q) => same(p, q))) ?? crossing ?? middle;
+  if (!pos) return null;
   // 横着的线清一整行,竖着的清一整列;L/T 形两条线一样长时清整行
   const dir = longest.cells.length >= 4 ? longest.dir : 'h';
   return { pos, type: g.type, special: dir === 'h' ? Special.StripeRow : Special.StripeCol };
@@ -264,12 +279,13 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
     if (groups.length === 0 && queue.length === 0) break;
     combo++;
 
+    const evStart = events.length;
     const cleared = new Set<number>();
     const keep = new Set<number>(); // 本轮要变成特殊球的格子,不能被清掉
     const creates: { idx: number; type: number; special: number }[] = [];
 
     for (const g of groups) {
-      const cr = decideCreate(g, prefer);
+      const cr = decideCreate(b, g, prefer);
       let cells = g.cells;
       if (cr) {
         const ci = idx(b, cr.pos.r, cr.pos.c);
@@ -320,9 +336,36 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
       });
     }
 
+    // 冰:被消到的冰封球掉一层;只有最后一层冰被打掉的那一次,球才真正消掉
+    const hit = new Map<number, number>(); // 格子 → 剩余冰层
+    const thaw = new Set<number>();
+    for (const i of cleared) {
+      if (b.ice[i] > 1) {
+        b.ice[i]--;
+        hit.set(i, b.ice[i]);
+      } else if (b.ice[i] === 1) {
+        b.ice[i] = 0;
+        thaw.add(i);
+      }
+    }
+    for (const i of hit.keys()) cleared.delete(i);
+    for (let k = evStart; k < events.length; k++) {
+      const e = events[k];
+      if (e.kind !== 'match' && e.kind !== 'blast') continue;
+      const stays = e.cells.map((p) => hit.has(idx(b, p.r, p.c)));
+      const frozen = e.cells.flatMap((p, j) => (stays[j] ? [{ pos: p, left: hit.get(idx(b, p.r, p.c))! }] : []));
+      const thawed = e.cells.filter((p) => thaw.has(idx(b, p.r, p.c)));
+      e.cells = e.cells.filter((_, j) => !stays[j]);
+      if (e.kind === 'blast') e.types = e.types.filter((_, j) => !stays[j]);
+      if (frozen.length) e.frozen = frozen;
+      if (thawed.length) e.thawed = thawed;
+      e.points = e.cells.length * 10 * combo + frozen.length * 5 * combo;
+    }
+
     for (const i of cleared) {
       b.cells[i] = EMPTY;
       b.specials[i] = 0;
+      b.ice[i] = 0;
     }
     for (const cr of creates) {
       b.cells[cr.idx] = cr.type;

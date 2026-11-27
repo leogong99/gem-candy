@@ -26,6 +26,8 @@ export interface Board {
   cells: number[];
   /** 与 cells 一一对应,取值见 Special */
   specials: number[];
+  /** 与 cells 一一对应,冰层数:0 没有冰;>0 被冰封,不能被交换,每被消到一次掉一层,冰耗尽那次才消掉 */
+  ice: number[];
 }
 
 export interface FallMove {
@@ -51,6 +53,10 @@ export type GameEvent =
       type: number;
       points: number;
       combo: number;
+      /** 被消到但还没解冻的冰封球:球留在原地,只掉了一层冰 */
+      frozen?: { pos: Pos; left: number }[];
+      /** 冰耗尽、连球一起消掉的格子(冰壳碎裂) */
+      thawed?: Pos[];
       /** 超过 3 个球出条纹球、直线 5 连出彩色球:该格保留并变成特殊球 */
       create?: { pos: Pos; type: number; special: number };
     }
@@ -63,6 +69,8 @@ export type GameEvent =
       type: number;
       /** 这次额外清掉的格子 */
       cells: Pos[];
+      frozen?: { pos: Pos; left: number }[];
+      thawed?: Pos[];
       /** 与 cells 一一对应的颜色(用来统计"消除某色"目标) */
       types: number[];
       points: number;

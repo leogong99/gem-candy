@@ -28,11 +28,15 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
   match: (e) => {
     sfx.match(e.combo, e.cells.length);
     if (e.create) sfx.create();
+    if (e.frozen?.length) sfx.iceHit();
+    if (e.thawed?.length) sfx.iceBreak();
     buzz(e.create ? 35 : 12);
   },
   blast: (e) => {
     if (e.special === Special.Rainbow) sfx.rainbow();
     else sfx.stripe();
+    if (e.frozen?.length) sfx.iceHit();
+    if (e.thawed?.length) sfx.iceBreak();
     buzz([30, 30, 60]);
   },
   'level-end': (e) => {

@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { burst } from './effects';
-import { createGemGeometries, createGemMaterials, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS } from './gems';
+import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
 import { Tweens, ease } from './tween';
 
 
@@ -20,6 +20,8 @@ export class BoardView {
   private selected: Pos | null = null;
   private geos = createGemGeometries();
   private mats = createGemMaterials();
+  private ice = createIceAssets();
+  private iceLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
   private rainbowGeo = createRainbowGeometry();
   private rainbowMat = createRainbowMaterial();
   private meshes: (THREE.Mesh | null)[] = [];
@@ -66,13 +68,20 @@ export class BoardView {
 
   private idx = (r: number, c: number) => r * this.cols + c;
 
-  private makeGem(type: number, special: number = Special.None): THREE.Mesh {
+  private makeGem(type: number, special: number = Special.None, ice = 0): THREE.Mesh {
     const m =
       special === Special.Rainbow
         ? new THREE.Mesh(this.rainbowGeo, this.rainbowMat)
         : new THREE.Mesh(this.geos[type], this.mats[type]);
     m.rotation.set(-0.12, 0.18, 0);
-    m.userData = { type, special, phase: Math.random() * 6 };
+    m.userData = { type, special, ice, phase: Math.random() * 6 };
+    if (ice > 0) {
+      const shell = new THREE.Mesh(this.ice.geo, this.ice.mats[Math.min(3, ice)]);
+      shell.renderOrder = 2;
+      shell.add(new THREE.LineSegments(this.ice.edges, this.iceLine));
+      m.add(shell);
+      m.userData.shell = shell;
+    }
     if (special === Special.StripeRow) m.add(createStripeBars(false));
     if (special === Special.StripeCol) m.add(createStripeBars(true));
     this.root.add(m);
@@ -84,7 +93,7 @@ export class BoardView {
     this.meshes.forEach((m) => m?.removeFromParent());
     this.meshes = board.cells.map((t, i) => {
       if (t === EMPTY || t === HOLE) return null;
-      const m = this.makeGem(t, board.specials[i]);
+      const m = this.makeGem(t, board.specials[i], board.ice[i]);
       m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
       return m;
     });
@@ -235,11 +244,13 @@ export class BoardView {
     for (const g of batch) {
       big = Math.max(big, g.cells.length);
       if (g.create) jobs.push(this.animCreate(g.create));
+      for (const f of g.frozen ?? []) jobs.push(this.hitIce(f.pos, f.left));
       for (const p of g.cells) {
         const i = this.idx(p.r, p.c);
         const m = this.meshes[i];
         if (!m) continue;
         this.meshes[i] = null;
+        if (m.userData.ice > 0) burst(this.root, this.tweens, m.position, ICE_COLOR, 18, 1.4); // 冰壳碎裂
         burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 14 + g.cells.length * 2, 0.9 + g.combo * 0.15);
         jobs.push(
           this.tweens
@@ -324,6 +335,8 @@ export class BoardView {
       }
     }
 
+    for (const f of e.frozen ?? []) jobs.push(this.hitIce(f.pos, f.left));
+
     // 被清掉的宝石:由近到远依次炸开
     for (const p of e.cells) {
       const i = this.idx(p.r, p.c);
@@ -333,6 +346,7 @@ export class BoardView {
       const to = this.cellPos(p.r, p.c);
       const delay = e.special === Special.Rainbow ? 160 : o.distanceTo(to) * 35;
       const color = m.userData.type >= 0 ? GEM_COLORS[m.userData.type] : 0xffffff;
+      const iced = m.userData.ice > 0;
       jobs.push(
         this.tweens
           .add(
@@ -349,10 +363,38 @@ export class BoardView {
             m.removeFromParent();
           }),
       );
-      void this.tweens.wait(delay).then(() => burst(this.root, this.tweens, to, color, 12, 1.1));
+      void this.tweens.wait(delay).then(() => {
+        if (iced) burst(this.root, this.tweens, to, ICE_COLOR, 18, 1.4);
+        burst(this.root, this.tweens, to, color, 12, 1.1);
+      });
     }
     this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
     await Promise.all(jobs);
+  }
+
+  /** 冰封球被打到:冰壳变薄、抖一下、迸出冰屑,球留在原地。 */
+  private async hitIce(p: Pos, left: number) {
+    const m = this.meshAt(p.r, p.c);
+    if (!m) return;
+    m.userData.ice = left;
+    const shell = m.userData.shell as THREE.Mesh | undefined;
+    if (shell) shell.material = this.ice.mats[Math.min(3, left)];
+    burst(this.root, this.tweens, m.position, ICE_COLOR, 12, 1.1);
+    await this.tweens.add(300, (t) => {
+      m.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.18);
+      m.rotation.z = Math.sin(t * Math.PI * 5) * 0.2 * (1 - t);
+    });
+    m.rotation.z = 0;
+    m.scale.setScalar(1);
+  }
+
+  /** 点到冻住的球:原地抖一下表示动不了。 */
+  async wiggle(p: Pos) {
+    const m = this.meshAt(p.r, p.c);
+    if (!m) return;
+    const x0 = m.position.x;
+    await this.tweens.add(260, (t) => (m.position.x = x0 + Math.sin(t * Math.PI * 6) * 0.08 * (1 - t)));
+    m.position.x = x0;
   }
 
   private async animFall(moves: { from: Pos; to: Pos }[]) {
