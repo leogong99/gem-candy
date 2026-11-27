@@ -1,39 +1,19 @@
-import * as THREE from 'three';
+import { createBoard, createRng } from './core/index';
+import { BoardView } from './render/boardView';
 
-const app = document.getElementById('app') as HTMLElement;
+const host = document.getElementById('app')!;
+const view = new BoardView(host);
+const rng = createRng(Math.floor(Math.random() * 1e9));
+const board = createBoard(rng, 8, 8, 6);
+view.build(board);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-app.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdfe6ff);
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-camera.position.set(0, 0, 8);
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb7a8ff, 1.2));
-const light = new THREE.DirectionalLight(0xffffff, 1.5);
-light.position.set(-3, 4, 6);
-scene.add(light);
-
-// 第一步只验证工程能跑:一颗转动的宝石
-const gem = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 48, 32),
-  new THREE.MeshPhysicalMaterial({ color: 0xff4d6d, roughness: 0.1, clearcoat: 1 }),
-);
-scene.add(gem);
-
-function resize(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  renderer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
-window.addEventListener('resize', resize);
-resize();
-
-renderer.setAnimationLoop((t) => {
-  gem.rotation.y = t / 1000;
-  renderer.render(scene, camera);
+view.renderer.setAnimationLoop((time) => {
+  // 宝石轻微浮动,先确认画面是活的
+  for (let r = 0; r < board.rows; r++) {
+    for (let c = 0; c < board.cols; c++) {
+      const m = view.meshAt(r, c);
+      if (m) m.position.z = Math.sin(time / 600 + r * 0.7 + c * 0.9) * 0.04;
+    }
+  }
+  view.render();
 });
