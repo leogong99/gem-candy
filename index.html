@@ -2,23 +2,56 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <title>宝石糖果 Gem Candy</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(180deg,#CDEEFF 0%,#E6DCFF 55%,#FFE0F0 100%); }
-    #app { position: fixed; inset: 0; }
-    #hud { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 0; right: 0; text-align: center; pointer-events: none; font-family: -apple-system, system-ui, sans-serif; color: #2B2A5C; }
-    #hud .label { font-size: 12px; letter-spacing: .2em; opacity: .6; }
-    #score { font-size: 40px; font-weight: 800; line-height: 1.1; }
-    #combo { margin-top: 6px; font-size: 22px; font-weight: 800; color: #7C5CFF; opacity: 0; }
+    :root { --ink: #2B2A5C; --accent: #7C5CFF; --aqua: #22D3EE; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(180deg,#CDEEFF 0%,#E6DCFF 55%,#FFE0F0 100%); font-family: -apple-system, "PingFang SC", system-ui, sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; }
+    #app { position: fixed; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 132px); }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    #hud { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; pointer-events: none; }
+    .row { display: flex; gap: 8px; align-items: stretch; }
+    .glass { background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); border-radius: 14px; box-shadow: 0 4px 14px rgba(80,70,160,.12); backdrop-filter: blur(6px); }
+    .stat { flex: 1; padding: 6px 10px; text-align: center; }
+    .stat .k { font-size: 11px; letter-spacing: .15em; opacity: .55; }
+    .stat .v { font-size: 22px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .stat.warn .v { color: #e5484d; }
+    #goals { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { position: relative; overflow: hidden; padding: 5px 10px; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .chip .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--aqua)); transition: width .25s; }
+    .chip.done { background: rgba(190,255,220,.85); }
+    .chip .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    #combo { position: fixed; top: calc(env(safe-area-inset-top) + 150px); left: 0; right: 0; text-align: center; font-size: 28px; font-weight: 900; color: var(--accent); text-shadow: 0 2px 0 #fff; opacity: 0; pointer-events: none; }
     #combo.pop { animation: pop .9s ease-out; }
     @keyframes pop { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1); } }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(60,50,120,.28); backdrop-filter: blur(3px); z-index: 20; }
+    #overlay.hidden { display: none; }
+    .card { width: min(86vw, 360px); padding: 22px 20px 20px; text-align: center; background: rgba(255,255,255,.92); border-radius: 22px; box-shadow: 0 12px 40px rgba(60,50,120,.3); animation: card .35s cubic-bezier(.2,1.4,.4,1); }
+    @keyframes card { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .card h2 { margin: 0 0 4px; font-size: 26px; }
+    .card .sub { opacity: .6; font-size: 13px; margin-bottom: 12px; }
+    .card ul { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; }
+    .card li { padding: 8px 12px; margin-bottom: 6px; background: #f1edff; border-radius: 10px; font-weight: 700; font-size: 15px; }
+    .stars { font-size: 38px; letter-spacing: 6px; margin: 4px 0 10px; }
+    .btns { display: flex; gap: 10px; }
+    button { flex: 1; font: inherit; font-weight: 800; font-size: 17px; padding: 12px 0; border: 0; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--accent), #5b8cff); box-shadow: 0 6px 16px rgba(124,92,255,.4); cursor: pointer; }
+    button.alt { color: var(--ink); background: #ece8ff; box-shadow: none; }
   </style>
 </head>
 <body>
+  <div id="hud">
+    <div class="row">
+      <div class="glass stat"><div class="k">关卡</div><div class="v" id="lvl">1</div></div>
+      <div class="glass stat" id="limitBox"><div class="k" id="limitK">步数</div><div class="v" id="limit">0</div></div>
+      <div class="glass stat"><div class="k">分数</div><div class="v" id="score">0</div></div>
+    </div>
+    <div id="goals"></div>
+  </div>
+  <div id="combo"></div>
   <div id="app"></div>
-  <div id="hud"><div class="label">分数</div><div id="score">0</div><div id="combo"></div></div>
+  <div id="overlay" class="hidden"><div class="card" id="card"></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

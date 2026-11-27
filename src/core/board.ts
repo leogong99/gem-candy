@@ -1,15 +1,36 @@
 import { type Rng, randInt } from './rng';
-import { type Board, EMPTY, type FallMove, type GameEvent, type Pos, RAINBOW_TYPE, Special, type SpawnItem } from './types';
+import { type Board, EMPTY, type FallMove, type GameEvent, HOLE, type Pos, RAINBOW_TYPE, Special, type SpawnItem } from './types';
 
 const idx = (b: Board, r: number, c: number) => r * b.cols + c;
 export const getCell = (b: Board, p: Pos) => b.cells[idx(b, p.r, p.c)];
+/** 这一格上有没有东西(不是空,也不是洞)。 */
+export const isPresent = (v: number) => v !== EMPTY && v !== HOLE;
 
-/** 创建棋盘:开局没有现成的三连,且至少有一步可走。 */
-export function createBoard(rng: Rng, rows: number, cols: number, types: number): Board {
+/** 每一列的可玩格必须连续(没有"洞下面还有格子"),这样重力和补充才简单。 */
+export function columnSpan(b: Board, c: number): { top: number; bottom: number } | null {
+  let top = -1;
+  let bottom = -1;
+  for (let r = 0; r < b.rows; r++) {
+    if (b.cells[idx(b, r, c)] !== HOLE) {
+      if (top < 0) top = r;
+      bottom = r;
+    }
+  }
+  if (top < 0) return null;
+  for (let r = top; r <= bottom; r++) if (b.cells[idx(b, r, c)] === HOLE) throw new Error(`第 ${c} 列的可玩格不连续`);
+  return { top, bottom };
+}
+
+/** 创建棋盘:开局没有现成的三连,且至少有一步可走。mask 为 false 的格子是洞(异形棋盘)。 */
+export function createBoard(rng: Rng, rows: number, cols: number, types: number, mask?: boolean[]): Board {
   for (;;) {
     const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0) };
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
+        if (mask && !mask[r * cols + c]) {
+          b.cells[idx(b, r, c)] = HOLE;
+          continue;
+        }
         const bad = new Set<number>();
         if (c >= 2 && b.cells[idx(b, r, c - 1)] === b.cells[idx(b, r, c - 2)]) bad.add(b.cells[idx(b, r, c - 1)]);
         if (r >= 2 && b.cells[idx(b, r - 1, c)] === b.cells[idx(b, r - 2, c)]) bad.add(b.cells[idx(b, r - 1, c)]);
@@ -18,6 +39,7 @@ export function createBoard(rng: Rng, rows: number, cols: number, types: number)
         b.cells[idx(b, r, c)] = t;
       }
     }
+    for (let c = 0; c < cols; c++) columnSpan(b, c);
     if (hasMoves(b)) return b;
   }
 }
@@ -102,7 +124,7 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   if (!areAdjacent(x, y)) return false;
   const i = idx(b, x.r, x.c);
   const j = idx(b, y.r, y.c);
-  if (b.cells[i] === EMPTY || b.cells[j] === EMPTY) return false;
+  if (!isPresent(b.cells[i]) || !isPresent(b.cells[j])) return false;
   if (b.specials[i] === Special.Rainbow || b.specials[j] === Special.Rainbow) return true;
   if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
@@ -125,29 +147,36 @@ export function findHint(b: Board): [Pos, Pos] | null {
 
 export const hasMoves = (b: Board) => findHint(b) !== null;
 
-/** 重新洗牌(特殊球跟着宝石一起动),直到没有现成三连且至少有一步可走。 */
+/** 重新洗牌(特殊球跟着宝石一起动,洞不动),直到没有现成三连且至少有一步可走。 */
 export function shuffleUntilPlayable(b: Board, rng: Rng): void {
+  const slots: number[] = [];
+  b.cells.forEach((v, i) => {
+    if (v !== HOLE) slots.push(i);
+  });
   for (let tries = 0; tries < 200; tries++) {
-    for (let i = b.cells.length - 1; i > 0; i--) {
-      const j = randInt(rng, i + 1);
+    for (let k = slots.length - 1; k > 0; k--) {
+      const i = slots[k];
+      const j = slots[randInt(rng, k + 1)];
       [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
       [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
     }
     if (findMatches(b).length === 0 && hasMoves(b)) return;
   }
   // 洗牌实在不行就整盘重造
-  const fresh = createBoard(rng, b.rows, b.cols, b.types);
+  const fresh = createBoard(rng, b.rows, b.cols, b.types, b.cells.map((v) => v !== HOLE));
   b.cells = fresh.cells;
   b.specials = fresh.specials;
 }
 
-/** 下落并补充。特殊球跟着下落。返回哪些宝石落了几格、哪些是新生成的。 */
+/** 下落并补充。特殊球跟着下落;每列只在自己的可玩区间内下落,新球从棋盘上方掉进来。 */
 export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: SpawnItem[] } {
   const moves: FallMove[] = [];
   const spawns: SpawnItem[] = [];
   for (let c = 0; c < b.cols; c++) {
-    let write = b.rows - 1;
-    for (let r = b.rows - 1; r >= 0; r--) {
+    const span = columnSpan(b, c);
+    if (!span) continue;
+    let write = span.bottom;
+    for (let r = span.bottom; r >= span.top; r--) {
       const v = b.cells[idx(b, r, c)];
       if (v === EMPTY) continue;
       if (r !== write) {
@@ -159,12 +188,13 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       }
       write--;
     }
-    const n = write + 1; // 顶部空格数
-    for (let r = write; r >= 0; r--) {
+    const n = write - span.top + 1; // 区间顶部空格数
+    for (let r = write; r >= span.top; r--) {
       const t = randInt(rng, b.types);
       b.cells[idx(b, r, c)] = t;
       b.specials[idx(b, r, c)] = 0;
-      spawns.push({ pos: { r, c }, type: t, drop: n });
+      // 从整个棋盘上沿之外掉下来
+      spawns.push({ pos: { r, c }, type: t, drop: n + span.top });
     }
   }
   return { moves, spawns };
@@ -265,13 +295,13 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
       activated.add(oi);
       const targets: number[] = [oi];
       if (a.special === Special.Rainbow) {
-        for (let i = 0; i < b.cells.length; i++) if (b.cells[i] !== EMPTY && (a.type < 0 || b.cells[i] === a.type)) targets.push(i);
+        for (let i = 0; i < b.cells.length; i++) if (isPresent(b.cells[i]) && (a.type < 0 || b.cells[i] === a.type)) targets.push(i);
       } else if (a.special === Special.StripeRow) {
         for (let c = 0; c < b.cols; c++) targets.push(idx(b, a.origin.r, c));
       } else {
         for (let r = 0; r < b.rows; r++) targets.push(idx(b, r, a.origin.c));
       }
-      const fresh = [...new Set(targets)].filter((i) => b.cells[i] !== EMPTY && !cleared.has(i) && !keep.has(i));
+      const fresh = [...new Set(targets)].filter((i) => isPresent(b.cells[i]) && !cleared.has(i) && !keep.has(i));
       for (const i of fresh) {
         cleared.add(i);
         if (isStripe(b.specials[i]) && !activated.has(i)) {
@@ -284,6 +314,7 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
         special: a.special,
         type: a.type,
         cells: fresh.map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })),
+        types: fresh.map((i) => b.cells[i]),
         points: fresh.length * 10 * combo,
         combo,
       });

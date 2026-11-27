@@ -35,6 +35,15 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
     else sfx.stripe();
     buzz([30, 30, 60]);
   },
+  'level-end': (e) => {
+    if (e.result === 'won') {
+      sfx.win();
+      buzz([30, 40, 30, 40, 80]);
+    } else {
+      sfx.lose();
+      buzz(120);
+    }
+  },
   fall: () => sfx.land(),
   spawn: () => {},
   shuffle: () => {

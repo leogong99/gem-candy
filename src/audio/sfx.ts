@@ -60,6 +60,18 @@ export const sfx = {
     tone(120, 0.5, 'sawtooth', 0.09, 900);
     tone(2093, 0.4, 'triangle', 0.06, undefined, 0.35);
   },
+  win: () => {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      tone(f, 0.4, 'triangle', 0.14, undefined, i * 0.11);
+      tone(f * 2, 0.3, 'sine', 0.06, undefined, i * 0.11 + 0.02);
+    });
+  },
+  lose: () => {
+    tone(392, 0.35, 'triangle', 0.13, 330);
+    tone(330, 0.35, 'triangle', 0.13, 262, 0.22);
+    tone(262, 0.6, 'triangle', 0.13, 196, 0.44);
+  },
+  tick: () => tone(1000, 0.05, 'square', 0.04),
   land: () => tone(140, 0.09, 'sine', 0.14, 80),
   shuffle: () => {
     for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);

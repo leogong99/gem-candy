@@ -6,6 +6,8 @@ export interface Pos {
 export const EMPTY = -1;
 /** 彩色球没有颜色,用这个值占位;它不会参与普通三连。 */
 export const RAINBOW_TYPE = -2;
+/** 棋盘上不存在的格子(异形棋盘的空洞),不参与任何规则。 */
+export const HOLE = -3;
 
 /** 特殊球种类,存在 Board.specials 里。 */
 export const Special = {
@@ -61,9 +63,12 @@ export type GameEvent =
       type: number;
       /** 这次额外清掉的格子 */
       cells: Pos[];
+      /** 与 cells 一一对应的颜色(用来统计"消除某色"目标) */
+      types: number[];
       points: number;
       combo: number;
     }
   | { kind: 'fall'; moves: FallMove[] }
   | { kind: 'spawn'; items: SpawnItem[] }
-  | { kind: 'shuffle'; cells: number[]; specials: number[] };
+  | { kind: 'shuffle'; cells: number[]; specials: number[] }
+  | { kind: 'level-end'; result: 'won' | 'lost'; stars: number };

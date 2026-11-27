@@ -1,12 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EMPTY, Special, type Board, type GameEvent, type Pos } from '../core';
+import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { burst } from './effects';
 import { createGemGeometries, createGemMaterials, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS } from './gems';
 import { Tweens, ease } from './tween';
 
-const PAD = 0.7; // 棋盘托盘比格子多出的边
 
 /** 3D 棋盘视图:负责场景、相机、灯光、托盘和宝石摆放。不含规则。 */
 export class BoardView {
@@ -25,6 +25,7 @@ export class BoardView {
   private meshes: (THREE.Mesh | null)[] = [];
   private rows = 0;
   private cols = 0;
+  private playable: boolean[] = [];
 
   constructor(private host: HTMLElement) {
     // alpha:true 让页面的天空渐变做背景
@@ -54,7 +55,9 @@ export class BoardView {
   build(board: Board) {
     this.rows = board.rows;
     this.cols = board.cols;
+    this.playable = board.cells.map((v) => v !== HOLE);
     this.root.clear();
+    this.selected = null;
     this.meshes = new Array(board.cells.length).fill(null);
     this.root.add(this.makeTray());
     this.sync(board);
@@ -80,7 +83,7 @@ export class BoardView {
   sync(board: Board) {
     this.meshes.forEach((m) => m?.removeFromParent());
     this.meshes = board.cells.map((t, i) => {
-      if (t === EMPTY) return null;
+      if (t === EMPTY || t === HOLE) return null;
       const m = this.makeGem(t, board.specials[i]);
       m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
       return m;
@@ -115,7 +118,8 @@ export class BoardView {
     if (!this.raycaster.ray.intersectPlane(this.plane, hit)) return null;
     const c = Math.round(hit.x + (this.cols - 1) / 2);
     const r = Math.round((this.rows - 1) / 2 - hit.y);
-    return r < 0 || c < 0 || r >= this.rows || c >= this.cols ? null : { r, c };
+    if (r < 0 || c < 0 || r >= this.rows || c >= this.cols || !this.playable[this.idx(r, c)]) return null;
+    return { r, c };
   }
 
   /** 选中高亮;传 null 取消。 */
@@ -172,9 +176,13 @@ export class BoardView {
       } else if (e.kind === 'spawn') {
         await this.animSpawn(e.items);
         i++;
-      } else {
+      } else if (e.kind === 'shuffle') {
         fire(e);
         await this.animShuffle(board);
+        i++;
+      } else {
+        // level-end:只触发反馈,界面自己弹结算
+        fire(e);
         i++;
       }
     }
@@ -383,6 +391,17 @@ export class BoardView {
     await this.tweens.add(300, (t) => fresh.forEach((m) => m.scale.setScalar(t)), ease.outBack);
   }
 
+  /** 通关庆祝:满盘彩色光点。 */
+  async celebrate() {
+    for (let k = 0; k < 14; k++) {
+      const r = Math.floor(Math.random() * this.rows);
+      const c = Math.floor(Math.random() * this.cols);
+      if (!this.playable[this.idx(r, c)]) continue;
+      burst(this.root, this.tweens, this.cellPos(r, c), GEM_COLORS[k % GEM_COLORS.length], 26, 1.6);
+      await this.tweens.wait(60);
+    }
+  }
+
   /** 画面轻微抖动,连消越多越明显。 */
   private shake(amp: number) {
     void this.tweens.add(260, (t) => {
@@ -392,38 +411,39 @@ export class BoardView {
     });
   }
 
-  private makeTray(): THREE.Mesh {
-    const w = this.cols + PAD * 2;
-    const h = this.rows + PAD * 2;
-    const rad = 0.7;
-    const s = new THREE.Shape();
-    s.moveTo(-w / 2 + rad, -h / 2);
-    s.lineTo(w / 2 - rad, -h / 2);
-    s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + rad);
-    s.lineTo(w / 2, h / 2 - rad);
-    s.quadraticCurveTo(w / 2, h / 2, w / 2 - rad, h / 2);
-    s.lineTo(-w / 2 + rad, h / 2);
-    s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - rad);
-    s.lineTo(-w / 2, -h / 2 + rad);
-    s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + rad, -h / 2);
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 4 });
-    const tray = new THREE.Mesh(
-      g,
-      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, transmission: 0, transparent: true, opacity: 0.62, clearcoat: 1 }),
-    );
-    tray.position.z = -0.55;
-    // 格子底纹:交错的浅色方块
-    const cellGeo = new THREE.PlaneGeometry(0.94, 0.94);
-    const light = new THREE.MeshBasicMaterial({ color: 0xe3ecff, transparent: true, opacity: 0.9 });
-    const dark = new THREE.MeshBasicMaterial({ color: 0xc9d8ff, transparent: true, opacity: 0.9 });
-    for (let r = 0; r < this.rows; r++) {
-      for (let c = 0; c < this.cols; c++) {
-        const p = new THREE.Mesh(cellGeo, (r + c) % 2 ? dark : light);
-        p.position.set(c - (this.cols - 1) / 2, (this.rows - 1) / 2 - r, -0.28);
-        this.root.add(p);
+  /** 托盘:每个可玩格一块圆角底板,拼起来正好是棋盘的形状;格子底纹合并成两个网格,省绘制调用。 */
+  private makeTray(): THREE.Group {
+    const grp = new THREE.Group();
+    const plate = new THREE.Shape();
+    const h = 0.56;
+    const r = 0.3;
+    plate.moveTo(-h + r, -h);
+    plate.lineTo(h - r, -h);
+    plate.quadraticCurveTo(h, -h, h, -h + r);
+    plate.lineTo(h, h - r);
+    plate.quadraticCurveTo(h, h, h - r, h);
+    plate.lineTo(-h + r, h);
+    plate.quadraticCurveTo(-h, h, -h, h - r);
+    plate.lineTo(-h, -h + r);
+    plate.quadraticCurveTo(-h, -h, -h + r, -h);
+    const plateGeo = new THREE.ExtrudeGeometry(plate, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 3 });
+    const plates: THREE.BufferGeometry[] = [];
+    const lights: THREE.BufferGeometry[] = [];
+    const darks: THREE.BufferGeometry[] = [];
+    const tile = new THREE.PlaneGeometry(0.94, 0.94);
+    for (let r0 = 0; r0 < this.rows; r0++) {
+      for (let c0 = 0; c0 < this.cols; c0++) {
+        if (!this.playable[this.idx(r0, c0)]) continue;
+        const p = this.cellPos(r0, c0);
+        plates.push(plateGeo.clone().translate(p.x, p.y, -0.55));
+        (((r0 + c0) % 2 ? darks : lights)).push(tile.clone().translate(p.x, p.y, -0.28));
       }
     }
-    return tray;
+    const trayMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, transparent: true, opacity: 0.7, clearcoat: 1 });
+    grp.add(new THREE.Mesh(mergeGeometries(plates)!, trayMat));
+    grp.add(new THREE.Mesh(mergeGeometries(lights)!, new THREE.MeshBasicMaterial({ color: 0xe3ecff, transparent: true, opacity: 0.9 })));
+    grp.add(new THREE.Mesh(mergeGeometries(darks)!, new THREE.MeshBasicMaterial({ color: 0xc9d8ff, transparent: true, opacity: 0.9 })));
+    return grp;
   }
 
   resize() {
@@ -431,8 +451,8 @@ export class BoardView {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    const halfW = (this.cols || 8) / 2 + PAD + 0.3;
-    const halfH = (this.rows || 8) / 2 + PAD + 0.3;
+    const halfW = (this.cols || 8) / 2 + 0.6;
+    const halfH = (this.rows || 8) / 2 + 0.6;
     const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const dist = Math.max(halfH / t, halfW / (t * this.camera.aspect));
     this.camera.position.set(0, -dist * 0.12, dist);

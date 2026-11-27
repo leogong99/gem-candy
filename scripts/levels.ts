@@ -1,0 +1,6 @@
+import { getLevel } from '../src/core/index';
+for (let n = 1; n <= 48; n++) {
+  const l = getLevel(n);
+  const g = l.goals.map((x) => (x.kind === 'score' ? `得分${x.target}` : x.kind === 'clear' ? `消色${x.type}×${x.target}` : `合成${x.target}`)).join(' + ');
+  console.log(String(n).padStart(2), l.shape.padEnd(8), l.types + '色', l.limit.kind === 'time' ? l.limit.value + '秒' : l.limit.value + '步', g);
+}
