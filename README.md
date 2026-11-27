@@ -2,13 +2,27 @@
 
 一款 3D 消球(三消)游戏,目标上架 App Store 和 Google Play。
 
-## 当前进展
-- 美术方向:亮色宝石糖果(天空渐变背景、饱和切面宝石、白色玻璃界面)
-- `design/`:游戏界面设计图和美术风格板(设计画布源文件)
-- `demo/chain-animations.html`:Three.js 连消动画演示(三连爆裂、条纹光束、彩虹闪电、爆破冲击、连锁风暴),用浏览器打开即可播放
+## 开发
 
-## 计划技术栈
-TypeScript、Three.js / React Three Fiber、GSAP、Howler、Capacitor、Vite
+```
+npm install
+npm run dev        # 本地开发,同一 Wi-Fi 下手机也能用地址访问
+npm run test       # 规则层单元测试
+npm run build      # 类型检查 + 打包
+```
 
-## 游戏规则
-待补充。
+## 目录
+- `src/core/` 规则层(纯 TypeScript,不依赖画面)
+- `src/render/` Three.js 表现层
+- `design/` 界面设计图和美术风格板源文件
+- `demo/chain-animations.html` 连消动画演示(浏览器直接打开)
+
+## 进度
+- [x] 步骤 1:工程骨架
+- [ ] 步骤 2:规则层(匹配、下落、补充)+ 测试
+- [ ] 步骤 3:3D 棋盘和宝石
+- [ ] 步骤 4:交换操作和连消动画
+- [ ] 步骤 5:帧率面板,真机测试(M0 门槛)
+
+## 技术栈
+TypeScript、Three.js、Vite、Vitest;后续接入 Capacitor 打包 iOS 和 Android。
