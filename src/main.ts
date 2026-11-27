@@ -1,6 +1,7 @@
 import { createBoard, createRng, findHint, playMove, type Board, type Pos } from './core';
 import { unlockAudio, sfx } from './audio/sfx';
 import { BoardView } from './render/boardView';
+import { FpsPanel } from './debug/fpsPanel';
 
 const host = document.getElementById('app')!;
 const scoreEl = document.getElementById('score')!;
@@ -89,22 +90,27 @@ canvas.addEventListener('pointerup', () => {
 });
 
 // ---- 渲染循环 ----
+const params = new URLSearchParams(location.search);
+const panel = params.has('fps') || params.has('bench') ? new FpsPanel() : null;
 let last = 0;
 view.renderer.setAnimationLoop((time) => {
-  const dt = last ? Math.min(50, time - last) : 16;
+  const raw = last ? time - last : 16;
+  const dt = Math.min(50, raw);
   last = time;
   view.update(dt, time);
   view.render();
+  panel?.tick(raw, time, view.renderer);
 });
 
 // ?autoplay:自动走提示步,用来演示和截图检查
-if (new URLSearchParams(location.search).has('autoplay')) {
+// ?bench:同样自动走,测性能用,走得更快
+if (params.has('autoplay') || params.has('bench')) {
   const loop = async () => {
     if (!busy) {
       const h = findHint(board);
       if (h) await attempt(h[0], h[1]);
     }
-    setTimeout(loop, 400);
+    setTimeout(loop, params.has('bench') ? 100 : 400);
   };
   setTimeout(loop, 600);
 }
