@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Board } from '../core';
-import { createGemGeometries, createGemMaterials } from './gems';
+import type { Board, GameEvent, Pos } from '../core';
+import { feedback } from '../feedback';
+import { burst } from './effects';
+import { createGemGeometries, createGemMaterials, GEM_COLORS } from './gems';
+import { Tweens, ease } from './tween';
 
 const PAD = 0.7; // 棋盘托盘比格子多出的边
 
@@ -11,6 +14,10 @@ export class BoardView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
   readonly root = new THREE.Group();
+  readonly tweens = new Tweens();
+  private raycaster = new THREE.Raycaster();
+  private plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  private selected: Pos | null = null;
   private geos = createGemGeometries();
   private mats = createGemMaterials();
   private meshes: (THREE.Mesh | null)[] = [];
@@ -52,24 +59,217 @@ export class BoardView {
     this.resize();
   }
 
-  /** 按棋盘内容重新摆放所有宝石(步骤 4 之后由动画接管,这里只做整体同步)。 */
+  private idx = (r: number, c: number) => r * this.cols + c;
+
+  private makeGem(type: number): THREE.Mesh {
+    const m = new THREE.Mesh(this.geos[type], this.mats[type]);
+    m.rotation.set(-0.12, 0.18, 0);
+    m.userData = { type, phase: Math.random() * 6 };
+    this.root.add(m);
+    return m;
+  }
+
+  /** 按棋盘内容整体重摆(开局、洗牌用)。 */
   sync(board: Board) {
-    board.cells.forEach((t, i) => {
-      this.meshes[i]?.removeFromParent();
-      this.meshes[i] = null;
-      if (t < 0) return;
-      const m = new THREE.Mesh(this.geos[t], this.mats[t]);
-      const r = Math.floor(i / board.cols);
-      const c = i % board.cols;
-      m.position.copy(this.cellPos(r, c));
-      m.rotation.set(-0.12, 0.18, 0);
-      this.root.add(m);
-      this.meshes[i] = m;
+    this.meshes.forEach((m) => m?.removeFromParent());
+    this.meshes = board.cells.map((t, i) => {
+      if (t < 0) return null;
+      const m = this.makeGem(t);
+      m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
+      return m;
     });
   }
 
   meshAt(r: number, c: number) {
-    return this.meshes[r * this.cols + c];
+    return this.meshes[this.idx(r, c)];
+  }
+
+  /** 每帧调用:推进动画,宝石轻轻摇摆。 */
+  update(dtMs: number, timeMs: number) {
+    this.tweens.update(dtMs);
+    for (const m of this.meshes) if (m) m.rotation.y = 0.18 + Math.sin(timeMs / 900 + m.userData.phase) * 0.09;
+  }
+
+  /** 屏幕坐标 → 格子,点在棋盘外返回 null。 */
+  pickCell(clientX: number, clientY: number): Pos | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.plane, hit)) return null;
+    const c = Math.round(hit.x + (this.cols - 1) / 2);
+    const r = Math.round((this.rows - 1) / 2 - hit.y);
+    return r < 0 || c < 0 || r >= this.rows || c >= this.cols ? null : { r, c };
+  }
+
+  /** 选中高亮;传 null 取消。 */
+  select(p: Pos | null) {
+    if (this.selected) {
+      const m = this.meshAt(this.selected.r, this.selected.c);
+      if (m) void this.tweens.add(120, (t) => m.scale.setScalar(1.18 - 0.18 * t), ease.outCubic);
+    }
+    this.selected = p;
+    if (p) {
+      const m = this.meshAt(p.r, p.c);
+      if (m) void this.tweens.add(140, (t) => m.scale.setScalar(1 + 0.18 * t), ease.outBack);
+    }
+  }
+
+  /** 按事件流播放动画;每个事件同时触发声音/触感(feedback 表)。 */
+  async play(events: GameEvent[], board: Board, onEvent?: (e: GameEvent) => void) {
+    let i = 0;
+    while (i < events.length) {
+      const e = events[i];
+      const fire = (x: GameEvent) => {
+        feedback(x);
+        onEvent?.(x);
+      };
+      if (e.kind === 'swap') {
+        fire(e);
+        await this.animSwap(e.a, e.b);
+        i++;
+      } else if (e.kind === 'invalid-swap') {
+        fire(e);
+        await this.animInvalid(e.a, e.b);
+        i++;
+      } else if (e.kind === 'match') {
+        const batch: Extract<GameEvent, { kind: 'match' }>[] = [];
+        while (i < events.length && events[i].kind === 'match') batch.push(events[i++] as (typeof batch)[number]);
+        batch.forEach(fire);
+        await this.animMatch(batch);
+      } else if (e.kind === 'fall') {
+        const next = events[i + 1];
+        const jobs = [this.animFall(e.moves)];
+        i++;
+        if (next?.kind === 'spawn') {
+          jobs.push(this.animSpawn(next.items));
+          i++;
+        }
+        await Promise.all(jobs);
+        fire(e);
+      } else if (e.kind === 'spawn') {
+        await this.animSpawn(e.items);
+        i++;
+      } else {
+        fire(e);
+        await this.animShuffle(board);
+        i++;
+      }
+    }
+  }
+
+  private async animSwap(a: Pos, b: Pos) {
+    const ia = this.idx(a.r, a.c);
+    const ib = this.idx(b.r, b.c);
+    const ma = this.meshes[ia]!;
+    const mb = this.meshes[ib]!;
+    ma.scale.setScalar(1);
+    const pa = this.cellPos(a.r, a.c);
+    const pb = this.cellPos(b.r, b.c);
+    await this.tweens.add(
+      200,
+      (t) => {
+        ma.position.lerpVectors(pa, pb, t);
+        mb.position.lerpVectors(pb, pa, t);
+        ma.position.z = Math.sin(Math.PI * t) * 0.5;
+        mb.position.z = -Math.sin(Math.PI * t) * 0.2;
+      },
+      ease.inOutQuad,
+    );
+    this.meshes[ia] = mb;
+    this.meshes[ib] = ma;
+  }
+
+  private async animInvalid(a: Pos, b: Pos) {
+    const ma = this.meshAt(a.r, a.c)!;
+    const mb = this.meshAt(b.r, b.c)!;
+    ma.scale.setScalar(1);
+    const pa = this.cellPos(a.r, a.c);
+    const pb = this.cellPos(b.r, b.c);
+    await this.tweens.add(
+      260,
+      (t) => {
+        const k = Math.sin(Math.PI * t) * 0.35; // 去一小段再回来
+        ma.position.lerpVectors(pa, pb, k);
+        mb.position.lerpVectors(pb, pa, k);
+        ma.rotation.z = mb.rotation.z = Math.sin(t * Math.PI * 4) * 0.15 * (1 - t);
+      },
+      ease.linear,
+    );
+    ma.rotation.z = mb.rotation.z = 0;
+  }
+
+  private async animMatch(batch: Extract<GameEvent, { kind: 'match' }>[]) {
+    const jobs: Promise<void>[] = [];
+    let big = 0;
+    for (const g of batch) {
+      big = Math.max(big, g.cells.length);
+      for (const p of g.cells) {
+        const i = this.idx(p.r, p.c);
+        const m = this.meshes[i];
+        if (!m) continue;
+        this.meshes[i] = null;
+        burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 14 + g.cells.length * 2, 0.9 + g.combo * 0.15);
+        jobs.push(
+          this.tweens
+            .add(280, (t) => {
+              const s = t < 0.35 ? 1 + 0.3 * (t / 0.35) : 1.3 * (1 - ease.inBack((t - 0.35) / 0.65));
+              m.scale.setScalar(Math.max(0, s));
+              m.rotation.z = t * 1.2;
+            })
+            .then(() => {
+              m.removeFromParent();
+            }),
+        );
+      }
+    }
+    if (batch[0].combo >= 2 || big >= 4) this.shake(0.06 * Math.min(4, batch[0].combo + (big >= 4 ? 1 : 0)));
+    await Promise.all(jobs);
+  }
+
+  private async animFall(moves: { from: Pos; to: Pos }[]) {
+    const jobs: Promise<void>[] = [];
+    for (const mv of moves) {
+      const m = this.meshes[this.idx(mv.from.r, mv.from.c)]!;
+      this.meshes[this.idx(mv.from.r, mv.from.c)] = null;
+      this.meshes[this.idx(mv.to.r, mv.to.c)] = m;
+      const y0 = m.position.y;
+      const y1 = this.cellPos(mv.to.r, mv.to.c).y;
+      const dist = mv.to.r - mv.from.r;
+      jobs.push(this.tweens.add(220 + dist * 70, (t) => (m.position.y = y0 + (y1 - y0) * t), ease.outBounce));
+    }
+    await Promise.all(jobs);
+  }
+
+  private async animSpawn(items: { pos: Pos; type: number; drop: number }[]) {
+    const jobs: Promise<void>[] = [];
+    for (const it of items) {
+      const m = this.makeGem(it.type);
+      this.meshes[this.idx(it.pos.r, it.pos.c)] = m;
+      const end = this.cellPos(it.pos.r, it.pos.c);
+      const y0 = end.y + it.drop + 0.5;
+      m.position.set(end.x, y0, 0);
+      jobs.push(this.tweens.add(260 + it.drop * 70, (t) => (m.position.y = y0 + (end.y - y0) * t), ease.outBounce, it.pos.c * 18));
+    }
+    await Promise.all(jobs);
+  }
+
+  private async animShuffle(board: Board) {
+    const all = this.meshes.filter(Boolean) as THREE.Mesh[];
+    await this.tweens.add(220, (t) => all.forEach((m) => m.scale.setScalar(1 - t)), ease.inBack);
+    this.sync(board);
+    const fresh = this.meshes.filter(Boolean) as THREE.Mesh[];
+    fresh.forEach((m) => m.scale.setScalar(0));
+    await this.tweens.add(300, (t) => fresh.forEach((m) => m.scale.setScalar(t)), ease.outBack);
+  }
+
+  /** 画面轻微抖动,连消越多越明显。 */
+  private shake(amp: number) {
+    void this.tweens.add(260, (t) => {
+      const k = (1 - t) * amp;
+      this.root.position.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, 0);
+      if (t >= 1) this.root.position.set(0, 0, 0);
+    });
   }
 
   private makeTray(): THREE.Mesh {

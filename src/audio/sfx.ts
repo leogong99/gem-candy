@@ -1,0 +1,51 @@
+/** 用 WebAudio 合成音效,不需要音频文件。浏览器要求先有用户操作,首次点击时 unlock。 */
+let ctx: AudioContext | null = null;
+
+export function unlockAudio() {
+  if (!ctx) {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+}
+
+function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  const t0 = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(t0);
+  o.stop(t0 + dur + 0.02);
+}
+
+// 五声音阶,连锁越多音越高
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
+
+export const sfx = {
+  select: () => tone(740, 0.08, 'sine', 0.12),
+  swap: () => tone(380, 0.12, 'triangle', 0.14, 620),
+  invalid: () => {
+    tone(220, 0.16, 'sawtooth', 0.09, 150);
+    tone(200, 0.16, 'sawtooth', 0.07, 130, 0.12);
+  },
+  match(combo: number, size: number) {
+    const i = Math.min(SCALE.length - 1, combo - 1 + (size >= 4 ? 1 : 0));
+    const f = SCALE[i];
+    tone(f, 0.28, 'sine', 0.2);
+    tone(f * 1.5, 0.22, 'triangle', 0.1, undefined, 0.03);
+    tone(f * 2, 0.18, 'sine', 0.07, undefined, 0.06);
+    if (size >= 4) tone(f * 2.5, 0.3, 'sine', 0.08, undefined, 0.1);
+  },
+  land: () => tone(140, 0.09, 'sine', 0.14, 80),
+  shuffle: () => {
+    for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);
+  },
+};

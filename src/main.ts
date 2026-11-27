@@ -1,19 +1,110 @@
-import { createBoard, createRng } from './core/index';
+import { createBoard, createRng, findHint, playMove, type Board, type Pos } from './core';
+import { unlockAudio, sfx } from './audio/sfx';
 import { BoardView } from './render/boardView';
 
 const host = document.getElementById('app')!;
+const scoreEl = document.getElementById('score')!;
+const comboEl = document.getElementById('combo')!;
 const view = new BoardView(host);
 const rng = createRng(Math.floor(Math.random() * 1e9));
-const board = createBoard(rng, 8, 8, 6);
+const board: Board = createBoard(rng, 8, 8, 6);
 view.build(board);
 
-view.renderer.setAnimationLoop((time) => {
-  // 宝石轻微浮动,先确认画面是活的
-  for (let r = 0; r < board.rows; r++) {
-    for (let c = 0; c < board.cols; c++) {
-      const m = view.meshAt(r, c);
-      if (m) m.position.z = Math.sin(time / 600 + r * 0.7 + c * 0.9) * 0.04;
+let score = 0;
+let busy = false;
+let selected: Pos | null = null;
+
+const same = (a: Pos, b: Pos) => a.r === b.r && a.c === b.c;
+const adjacent = (a: Pos, b: Pos) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
+
+function showCombo(n: number) {
+  if (n < 2) return;
+  comboEl.textContent = `连锁 ×${n}`;
+  comboEl.classList.remove('pop');
+  void comboEl.offsetWidth;
+  comboEl.classList.add('pop');
+}
+
+async function attempt(a: Pos, b: Pos) {
+  busy = true;
+  view.select(null);
+  selected = null;
+  const events = playMove(board, a, b, rng);
+  await view.play(events, board, (e) => {
+    if (e.kind === 'match') {
+      score += e.points;
+      scoreEl.textContent = String(score);
+      showCombo(e.combo);
     }
+  });
+  busy = false;
+}
+
+// ---- 输入:点选后点相邻格,或直接拖动 ----
+const canvas = view.renderer.domElement;
+let start: { cell: Pos; x: number; y: number } | null = null;
+
+canvas.addEventListener('pointerdown', (ev) => {
+  unlockAudio();
+  if (busy) return;
+  const cell = view.pickCell(ev.clientX, ev.clientY);
+  if (!cell) return;
+  start = { cell, x: ev.clientX, y: ev.clientY };
+  if (selected && adjacent(selected, cell)) {
+    start = null;
+    void attempt(selected, cell);
   }
+});
+
+canvas.addEventListener('pointermove', (ev) => {
+  if (!start || busy) return;
+  const dx = ev.clientX - start.x;
+  const dy = ev.clientY - start.y;
+  if (Math.hypot(dx, dy) < 22) return;
+  const t: Pos =
+    Math.abs(dx) > Math.abs(dy)
+      ? { r: start.cell.r, c: start.cell.c + Math.sign(dx) }
+      : { r: start.cell.r + Math.sign(dy), c: start.cell.c };
+  const from = start.cell;
+  start = null;
+  if (t.r < 0 || t.c < 0 || t.r >= board.rows || t.c >= board.cols) return;
+  void attempt(from, t);
+});
+
+canvas.addEventListener('pointerup', () => {
+  if (!start || busy) {
+    start = null;
+    return;
+  }
+  const cell = start.cell;
+  start = null;
+  if (selected && same(selected, cell)) {
+    view.select(null);
+    selected = null;
+    return;
+  }
+  view.select(cell);
+  selected = cell;
+  sfx.select();
+});
+
+// ---- 渲染循环 ----
+let last = 0;
+view.renderer.setAnimationLoop((time) => {
+  const dt = last ? Math.min(50, time - last) : 16;
+  last = time;
+  view.update(dt, time);
   view.render();
 });
+
+// ?autoplay:自动走提示步,用来演示和截图检查
+if (new URLSearchParams(location.search).has('autoplay')) {
+  const loop = async () => {
+    if (!busy) {
+      const h = findHint(board);
+      if (h) await attempt(h[0], h[1]);
+    }
+    setTimeout(loop, 400);
+  };
+  setTimeout(loop, 600);
+}

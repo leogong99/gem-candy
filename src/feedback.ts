@@ -1,0 +1,42 @@
+import type { GameEvent } from './core';
+import { sfx } from './audio/sfx';
+
+type Handler<K extends GameEvent['kind']> = (e: Extract<GameEvent, { kind: K }>) => void;
+
+const buzz = (ms: number | number[]) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* 不支持就忽略 */
+  }
+};
+
+/**
+ * 反馈表:每一种事件都必须有声音(和触感)。
+ * 用映射类型保证:新增事件而漏写反馈,TypeScript 会直接报错。
+ * 动画在 BoardView.play 里按同一事件播放。
+ */
+export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
+  swap: () => {
+    sfx.swap();
+    buzz(8);
+  },
+  'invalid-swap': () => {
+    sfx.invalid();
+    buzz([20, 40, 20]);
+  },
+  match: (e) => {
+    sfx.match(e.combo, e.cells.length);
+    buzz(e.cells.length >= 4 ? 25 : 12);
+  },
+  fall: () => sfx.land(),
+  spawn: () => {},
+  shuffle: () => {
+    sfx.shuffle();
+    buzz(30);
+  },
+};
+
+export function feedback(e: GameEvent) {
+  (feedbackTable[e.kind] as (e: GameEvent) => void)(e);
+}
