@@ -318,3 +318,35 @@ describe('chain bonus', () => {
     expect(seen).toBeGreaterThan(0);
   });
 });
+
+describe('rocks', () => {
+  it('level 12 has a rock goal and rocks on the board', () => {
+    const cfg = getLevel(12);
+    expect(cfg.goals.some((g) => g.kind === 'rock')).toBe(true);
+    const g = new Game(cfg);
+    expect(g.rockCount()).toBeGreaterThan(0);
+    expect(g.goals.find((x) => x.kind === 'rock')!.target).toBe(g.rockCount());
+  });
+  it('rocks cannot be swapped and break next to a clear', () => {
+    let broke = 0;
+    for (let seed = 1; seed < 200 && !broke; seed++) {
+      const g = new Game({ ...getLevel(12), seed, goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 99 } });
+      const rock = g.board.cells.findIndex((v) => v === -4);
+      const rp = { r: Math.floor(rock / g.board.cols), c: rock % g.board.cols };
+      expect(g.play(rp, { r: rp.r, c: Math.min(g.board.cols - 1, rp.c + 1) })[0].kind).toBe('invalid-swap');
+      for (let k = 0; k < 30 && g.status === 'playing'; k++) {
+        const mv = findHint(g.board);
+        if (!mv) break;
+        const before = g.rockCount();
+        const ev = g.play(mv[0], mv[1]);
+        if (ev.some((e) => e.kind === 'rock-break')) {
+          expect(g.rockCount()).toBeLessThan(before);
+          expect(g.tally.progress.length).toBe(g.goals.length);
+          broke++;
+          break;
+        }
+      }
+    }
+    expect(broke).toBeGreaterThan(0);
+  });
+});

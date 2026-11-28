@@ -103,6 +103,11 @@ export const sfx = {
     tone(48, 0.8, 'sine', 0.2, 35);
     tone(180, 0.35, 'square', 0.05, 90, 0.1);
   },
+  rockBreak: () => {
+    tone(160, 0.14, 'square', 0.12, 60);
+    tone(90, 0.2, 'sawtooth', 0.1, 40, 0.03);
+    tone(420, 0.06, 'triangle', 0.07, 200, 0.06);
+  },
   land: () => tone(140, 0.09, 'sine', 0.14, 80),
   shuffle: () => {
     for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);

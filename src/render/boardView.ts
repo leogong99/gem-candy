@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
+import { EMPTY, HOLE, ROCK, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { MonsterView } from './monsterView';
 import { burst } from './effects';
@@ -24,6 +24,8 @@ export class BoardView {
   private geos = createGemGeometries();
   private mats = createGemMaterials();
   private ice = createIceAssets();
+  private rockGeo = new THREE.DodecahedronGeometry(0.4, 0);
+  private rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8aa8, roughness: 0.9, flatShading: true });
   private iceLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
   private rainbowGeo = createRainbowGeometry();
   private rainbowMat = createRainbowMaterial();
@@ -74,7 +76,9 @@ export class BoardView {
 
   private makeGem(type: number, special: number = Special.None, ice = 0): THREE.Mesh {
     const m =
-      special === Special.Rainbow
+      type === ROCK
+        ? new THREE.Mesh(this.rockGeo, this.rockMat)
+        : special === Special.Rainbow
         ? new THREE.Mesh(this.rainbowGeo, this.rainbowMat)
         : new THREE.Mesh(this.geos[type], this.mats[type]);
     m.rotation.set(-0.12, 0.18, 0);
@@ -201,6 +205,23 @@ export class BoardView {
         fire(e);
       } else if (e.kind === 'spawn') {
         await this.animSpawn(e.items);
+        i++;
+      } else if (e.kind === 'rock-break') {
+        fire(e);
+        await Promise.all(
+          e.cells.map(async (p) => {
+            const k = this.idx(p.r, p.c);
+            const m = this.meshes[k];
+            this.meshes[k] = null;
+            if (!m) return;
+            burst(this.root, this.tweens, m.position, 0xb7b4cf, 14, 1.2);
+            await this.tweens.add(260, (t) => {
+              m.scale.setScalar(1 + t * 0.25 - t * t * 1.25);
+              m.rotation.z = t * 1.5;
+            });
+            m.removeFromParent();
+          }),
+        );
         i++;
       } else if (e.kind === 'monster-tick') {
         fire(e);

@@ -2,7 +2,7 @@ import { createBoard, hasMoves, playMove, resolve } from './board';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
-import type { Board, GameEvent, Pos } from './types';
+import { ROCK, type Board, type GameEvent, type Pos } from './types';
 
 /** 通关目标。 */
 export type Goal =
@@ -10,7 +10,8 @@ export type Goal =
   | { kind: 'clear'; type: number; target: number } // 消除某种颜色的球
   | { kind: 'make'; target: number } // 合成特殊球(条纹球、彩色球)
   | { kind: 'ice'; target: number } // 打碎冰封球
-  | { kind: 'monster'; target: number }; // 击败怪物
+  | { kind: 'monster'; target: number } // 击败怪物
+  | { kind: 'rock'; target: number }; // 敲碎石块
 
 export interface LevelConfig {
   id: number;
@@ -22,6 +23,8 @@ export interface LevelConfig {
   goals: Goal[];
   /** 开局随机冰封若干球:count 个,每个 layers 层(最低比 layers 少一层) */
   ice?: { count: number; layers: number };
+  /** 开局随机放若干石块 */
+  rocks?: number;
   /** 怪物:血量 hp,每 every 步发作一次 */
   monster?: { hp: number; every: number };
 }
@@ -40,6 +43,11 @@ export class Tally {
         if (g.kind === 'clear' && g.type === e.type) this.progress[i] += e.cells.length;
         if (g.kind === 'make' && e.create) this.progress[i] += 1;
         if (g.kind === 'ice') this.progress[i] += e.thawed?.length ?? 0;
+      });
+    } else if (e.kind === 'rock-break') {
+      this.score += e.cells.length * 20;
+      this.goals.forEach((g, i) => {
+        if (g.kind === 'rock') this.progress[i] += e.cells.length;
       });
     } else if (e.kind === 'monster-defeat') {
       this.goals.forEach((g, i) => {
@@ -88,11 +96,12 @@ export class Game {
     const { rows, cols } = shapeSize(config.shape);
     this.board = createBoard(this.rng, rows, cols, config.types, shapeMask(config.shape));
     if (config.ice) this.freeze(config.ice.count, config.ice.layers);
+    if (config.rocks) this.placeRocks(config.rocks);
     if (config.monster) {
       const { hp, every } = config.monster;
       this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every };
     }
-    this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g));
+    this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g.kind === 'rock' ? { ...g, target: this.rockCount() } : g));
     this.tally = new Tally(this.goals);
     this.movesLeft = config.limit.kind === 'moves' ? config.limit.value : Infinity;
     this.timeLeft = config.limit.kind === 'time' ? config.limit.value : Infinity;
@@ -110,6 +119,25 @@ export class Game {
       if (hasMoves(b)) return;
       pick.forEach((i) => (b.ice[i] = 0));
     }
+  }
+
+  /** 随机放石块(放在普通球的位置上),保证开局仍有一步可走。 */
+  private placeRocks(count: number) {
+    const b = this.board;
+    for (let n = count; n > 0; n--) {
+      const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 ? i : -1)).filter((i) => i >= 0);
+      const pick: number[] = [];
+      for (let k = 0; k < n && pool.length; k++) pick.push(pool.splice(randInt(this.rng, pool.length), 1)[0]);
+      const old = pick.map((i) => b.cells[i]);
+      pick.forEach((i) => (b.cells[i] = ROCK));
+      if (hasMoves(b)) return;
+      pick.forEach((i, k) => (b.cells[i] = old[k]));
+    }
+  }
+
+  /** 棋盘上现在有多少个石块。 */
+  rockCount() {
+    return this.board.cells.filter((v) => v === ROCK).length;
   }
 
   /** 棋盘上现在有多少个冰封球(用来设"打碎全部冰"的目标)。 */

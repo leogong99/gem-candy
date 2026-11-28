@@ -1,10 +1,10 @@
 import { type Rng, randInt } from './rng';
-import { type Board, EMPTY, type FallMove, type GameEvent, HOLE, type Pos, RAINBOW_TYPE, Special, type SpawnItem } from './types';
+import { type Board, EMPTY, type FallMove, type GameEvent, HOLE, type Pos, RAINBOW_TYPE, ROCK, Special, type SpawnItem } from './types';
 
 const idx = (b: Board, r: number, c: number) => r * b.cols + c;
 export const getCell = (b: Board, p: Pos) => b.cells[idx(b, p.r, p.c)];
 /** 这一格上有没有东西(不是空,也不是洞)。 */
-export const isPresent = (v: number) => v !== EMPTY && v !== HOLE;
+export const isPresent = (v: number) => v !== EMPTY && v !== HOLE && v !== ROCK;
 
 /** 每一列的可玩格必须连续(没有"洞下面还有格子"),这样重力和补充才简单。 */
 export function columnSpan(b: Board, c: number): { top: number; bottom: number } | null {
@@ -371,6 +371,22 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       e.points = e.cells.length * 10 * combo + frozen.length * 5 * combo;
     }
 
+    // 石块:挨着被消掉的球就碎
+    const broken = new Set<number>();
+    for (const i of cleared) {
+      const r = Math.floor(i / b.cols);
+      const c = i % b.cols;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= b.rows || nc >= b.cols) continue;
+        if (b.cells[idx(b, nr, nc)] === ROCK) broken.add(idx(b, nr, nc));
+      }
+    }
+    if (broken.size) {
+      for (const i of broken) b.cells[i] = EMPTY;
+      events.push({ kind: 'rock-break', cells: [...broken].map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })) });
+    }
     for (const i of cleared) {
       b.cells[i] = EMPTY;
       b.specials[i] = 0;

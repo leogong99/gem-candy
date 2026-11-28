@@ -8,6 +8,8 @@ export const EMPTY = -1;
 export const RAINBOW_TYPE = -2;
 /** 棋盘上不存在的格子(异形棋盘的空洞),不参与任何规则。 */
 export const HOLE = -3;
+/** 石块:不能交换、不参与三连,会随重力下落;旁边的球被消掉时碎裂。 */
+export const ROCK = -4;
 
 /** 特殊球种类,存在 Board.specials 里。 */
 export const Special = {
@@ -81,6 +83,7 @@ export type GameEvent =
   | { kind: 'shuffle'; cells: number[]; specials: number[] }
   | { kind: 'monster-tick'; left: number } // 怪物倒计时(还剩几步发作)
   | { kind: 'monster-hit'; pos: Pos; left: number } // 怪物被打到,剩余血量
+  | { kind: 'rock-break'; cells: Pos[] }
   | { kind: 'bonus'; reason: 'chain'; moves?: number; seconds?: number }
   | { kind: 'monster-defeat'; pos: Pos; bonus: { moves?: number; seconds?: number } }
   | { kind: 'monster-act'; from: Pos; to: Pos; changed: { pos: Pos; type: number }[] } // 怪物发作:搞乱周围的球,然后跳走

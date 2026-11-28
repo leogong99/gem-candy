@@ -50,7 +50,10 @@ export function getLevel(n: number): LevelConfig {
     : monsterObstacle
       ? { hp: 3, every: 5 }
       : undefined;
-  const hasIceGoal = n >= 3 && (kind === 3 || kind === 0);
+  // 石块关:12、24、36… 要敲碎石块(代替冰);10、16、22… 的得分+消色关里放几块石头当障碍
+  const rockGoal = n >= 12 && n % 12 === 0;
+  const rocks = rockGoal ? Math.min(10, 4 + Math.floor(n / 6)) : n >= 10 && kind === 4 && n % 2 === 0 ? 4 : undefined;
+  const hasIceGoal = !rockGoal && n >= 3 && (kind === 3 || kind === 0);
   const ice = hasIceGoal ? iceFor(n) : n >= 8 && n % 2 === 0 ? { count: 3, layers: 2 } : undefined; // 非冰关偶尔也有冰当障碍
 
   // 相当于多少步;限时关把它换算成秒。冰关要多打几次,步数给多一些
@@ -58,12 +61,13 @@ export function getLevel(n: number): LevelConfig {
   if (monsterGoal && monster) moves = Math.round((6 + monster.hp * 2.4) * (1 - 0.15 * d));
   if (hasIceGoal && ice) moves = Math.round(Math.min(40, 18 + ice.count * ice.layers * 0.8) * (1 - 0.25 * d));
   // 目标相对基准的倍数:0.55 → 1.55(40 关),之后继续缓慢上升,封顶 2.2
+  if (rockGoal) moves = Math.round((20 + (rocks ?? 0)) * (1 - 0.2 * d));
   const factor = Math.min(2.2, 0.55 + d + 0.01 * Math.max(0, n - 41));
   const limit = isTimed(n)
     ? { kind: 'time' as const, value: Math.round(moves * (2.8 - 0.8 * d)) }
     : { kind: 'moves' as const, value: moves };
 
-  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor * (hasIceGoal ? 0.6 : monsterGoal ? 0.45 : 1)) });
+  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor * (hasIceGoal ? 0.6 : monsterGoal ? 0.45 : rockGoal ? 0.5 : 1)) });
   const clearGoal = (): Goal => ({
     kind: 'clear',
     type: (n * 7) % types,
@@ -91,7 +95,7 @@ export function getLevel(n: number): LevelConfig {
       goals = [makeGoal()];
       break;
     default:
-      goals = n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
+      goals = rockGoal ? [{ kind: 'rock', target: rocks ?? 0 }, scoreGoal()] : n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
   }
-  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, monster };
+  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, rocks, monster };
 }
