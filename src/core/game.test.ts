@@ -406,3 +406,24 @@ describe('victory finale', () => {
     expect(g.board.specials.some((s, i) => s !== 0 && g.board.cells[i] >= 0)).toBe(false);
   });
 });
+
+describe('boss levels', () => {
+  it('every 10th level is a boss with a 5x5 zone and a monster goal', () => {
+    for (const n of [10, 20, 30, 60]) {
+      const c = getLevel(n);
+      expect(c.monster?.boss).toBe(true);
+      expect(c.goals.some((g) => g.kind === 'monster')).toBe(true);
+      const g = new Game({ ...c, seed: 5 });
+      expect(g.monster?.radius).toBe(2);
+      expect(g.monster!.hp).toBeGreaterThanOrEqual(10);
+    }
+    expect(getLevel(9).monster?.boss).toBeUndefined();
+  });
+  it('a boss scrambles more cells than a small monster', () => {
+    const b = new Game({ ...getLevel(20), seed: 3 });
+    const s = new Game({ ...getLevel(19), seed: 3 });
+    const big = scramble(b.board, createRng(1), { r: 3, c: 3 }, 2).length;
+    const small = scramble(s.board, createRng(1), { r: 3, c: 3 }, 1).length;
+    expect(big).toBeGreaterThan(small);
+  });
+});

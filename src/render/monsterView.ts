@@ -9,6 +9,8 @@ interface Init {
   maxHp: number;
   every: number;
   countdown: number;
+  radius?: number;
+  boss?: boolean;
 }
 
 const HP_ON = 0xff3b6b;
@@ -31,6 +33,14 @@ export class MonsterView {
   readonly every: number;
   left: number;
   private gone = false;
+  /** 整体大小:Boss 比小怪大一圈 */
+  private readonly size: number;
+  private setScale(x: number, y: number, z: number) {
+    this.group.scale.set(x * this.size, y * this.size, z * this.size);
+  }
+  private setScalar(k: number) {
+    this.group.scale.setScalar(k * this.size);
+  }
 
   constructor(
     private root: THREE.Group,
@@ -39,6 +49,7 @@ export class MonsterView {
     private areaCells: (p: Pos) => Pos[],
     init: Init,
   ) {
+    this.size = init.boss ? 1.55 : 1;
     this.pos = init.pos;
     this.hp = init.hp;
     this.maxHp = init.maxHp;
@@ -49,6 +60,7 @@ export class MonsterView {
     this.body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 32, 24), this.bodyMat);
     this.body.scale.set(1, 0.92, 0.85);
     this.group.add(this.body);
+    this.setScale(1, 1, 1);
 
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const black = new THREE.MeshBasicMaterial({ color: 0x1a1030 });
@@ -80,7 +92,7 @@ export class MonsterView {
     // 血条:一排小圆点
     for (let i = 0; i < this.maxHp; i++) {
       const pip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: HP_ON }));
-      pip.position.set((i - (this.maxHp - 1) / 2) * 0.13, -0.58, 0.3);
+      pip.position.set((i - (this.maxHp - 1) / 2) * (this.maxHp > 8 ? 0.1 : 0.13), -0.58, 0.3);
       this.pips.push(pip);
       this.group.add(pip);
     }
@@ -154,12 +166,12 @@ export class MonsterView {
       const k = Math.sin(t * Math.PI);
       this.bodyMat.emissive.setHex(0xffffff);
       this.bodyMat.emissiveIntensity = base + k * 0.9;
-      this.group.scale.set(1 + k * 0.25, 1 - k * 0.22, 1);
+      this.setScale(1 + k * 0.25, 1 - k * 0.22, 1);
       this.group.rotation.z = Math.sin(t * Math.PI * 4) * 0.18 * (1 - t);
     });
     this.bodyMat.emissive.setHex(0x2a1068);
     this.bodyMat.emissiveIntensity = base;
-    this.group.scale.set(1, 1, 1);
+    this.setScale(1, 1, 1);
     this.group.rotation.z = 0;
   }
 
@@ -169,7 +181,7 @@ export class MonsterView {
     for (let k = 0; k < 4; k++) burst(this.root, this.tweens, this.group.position, [0xffd34d, 0xff6bd6, 0x6bd6ff, 0xffffff][k], 22, 1.6);
     await this.tweens.add(650, (t) => {
       const s = t < 0.25 ? 1 + t * 1.2 : 1.3 * (1 - ease.inBack((t - 0.25) / 0.75));
-      this.group.scale.setScalar(Math.max(0, s));
+      this.setScalar(Math.max(0, s));
       this.group.rotation.z = t * 6;
       this.areaMat.opacity = 0.18 * (1 - t);
     });
@@ -195,7 +207,7 @@ export class MonsterView {
       .then(() => this.root.remove(ring));
     await this.tweens.add(380, (t) => {
       const k = Math.sin(Math.min(1, t * 1.2) * Math.PI * 0.5);
-      this.group.scale.setScalar(1 + k * 0.4);
+      this.setScalar(1 + k * 0.4);
       this.group.rotation.z = Math.sin(t * Math.PI * 9) * 0.12;
     });
   }
@@ -208,11 +220,11 @@ export class MonsterView {
     await this.tweens.add(560, (t) => {
       this.group.position.x = a.x + (b.x - a.x) * t;
       this.group.position.y = a.y + (b.y - a.y) * t + Math.sin(Math.PI * t) * 0.9;
-      this.group.scale.set(1.4 - 0.4 * t, 1.4 - 0.4 * t, 1.4 - 0.4 * t);
+      this.setScale(1.4 - 0.4 * t, 1.4 - 0.4 * t, 1.4 - 0.4 * t);
       this.group.rotation.z = Math.sin(t * Math.PI * 2) * 0.2;
     }, ease.inOutQuad);
     this.group.position.set(b.x, b.y, 0.6);
-    this.group.scale.set(1, 1, 1);
+    this.setScale(1, 1, 1);
     this.group.rotation.z = 0;
     this.pos = to;
     this.buildArea();

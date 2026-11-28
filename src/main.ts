@@ -102,7 +102,7 @@ const hideCard = () => $('overlay').classList.add('hidden');
 function showIntro() {
   const c = game.config;
   const limit = t(c.limit.kind === 'moves' ? 'intro.moves' : 'intro.time', { n: c.limit.value });
-  showCard(`<h2>${t('intro.level', { n: c.id })}</h2><div class="sub">${t('intro.board', { shape: t(`shape.${c.shape}` as Key), types: c.types })}</div>
+  showCard(`<h2>${t('intro.level', { n: c.id })}</h2><div class="sub">${t('intro.board', { shape: t(`shape.${c.shape}` as Key), types: c.types })}</div>${c.monster?.boss ? `<div class="sub boss">${t('intro.boss')}</div>` : ''}
     <ul><li>${limit}</li>${game.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
     <div class="btns"><button id="go">${t('start')}</button></div>`);
   $('go').onclick = () => {
@@ -189,6 +189,7 @@ const hash = (n: number) => {
 /** 关卡特色标记:显示在节点右上角。 */
 function levelBadge(n: number): string {
   const c = getLevel(n);
+  if (c.monster?.boss) return '👹';
   if (c.monster) return '👾';
   if (c.bombs) return '💣';
   if (c.goals.some((g) => g.kind === 'rock')) return '🪨';

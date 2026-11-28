@@ -84,6 +84,7 @@ TypeScript、Three.js、Vite、Vitest;后续接入 Capacitor 打包 iOS 和 Andr
 - 每局结束(赢或输)都记分,每关最高分显示在地图关卡下方,结算页提示"新纪录"。
 - 支持中文和英文:默认跟随系统语言,地图页右上角按钮切换,也可以用 ?lang=en 或 ?lang=zh 指定。所有文字集中在 src/i18n.ts。
 - 两个条纹球互相交换:在落点放出横、竖两道,整行加整列一起消掉(十字)。
+- Boss 关:每 10 关(皇冠关)是 Boss——血更厚、警戒范围 5×5、每 4 步发作一次,击败后奖励更多步数/时间。
 - 进度存在手机本地(`gemcandy.level`、`gemcandy.stars`)。
 - 调试:`?unlock=30` 假装已通关 29 关,`?level=N` 直接玩第 N 关。
 

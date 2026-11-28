@@ -31,7 +31,7 @@ export interface LevelConfig {
   /** 开局随机放若干石块 */
   rocks?: number;
   /** 怪物:血量 hp,每 every 步发作一次 */
-  monster?: { hp: number; every: number };
+  monster?: { hp: number; every: number; boss?: boolean };
 }
 
 /** 得分和目标进度。游戏内和界面各用一份:界面那份跟着动画一个事件一个事件累加。 */
@@ -111,8 +111,8 @@ export class Game {
     if (config.stars) this.tagRandom('star', config.stars, 1);
     if (config.bombs) this.tagRandom('fuse', config.bombs.count, config.bombs.fuse);
     if (config.monster) {
-      const { hp, every } = config.monster;
-      this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every };
+      const { hp, every, boss } = config.monster;
+      this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every, radius: boss ? 2 : 1, boss };
     }
     this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g.kind === 'rock' ? { ...g, target: this.rockCount() } : g.kind === 'bomb' ? { ...g, target: this.bombCount() } : g));
     this.tally = new Tally(this.goals);
@@ -186,7 +186,7 @@ export class Game {
       } else {
         const from = m.pos;
         const to = pickMonsterSpot(this.board, this.rng, from);
-        const changed = scramble(this.board, this.rng, from);
+        const changed = scramble(this.board, this.rng, from, m.radius);
         m.pos = to;
         m.countdown = m.every;
         const seg: GameEvent[] = [{ kind: 'monster-act', from, to, changed }];
@@ -236,7 +236,7 @@ export class Game {
         m.hp--;
         out.push({ kind: 'monster-hit', pos: m.pos, left: m.hp });
         if (m.hp === 0) {
-          const bonus = this.config.limit.kind === 'moves' ? { moves: 3 } : { seconds: 8 };
+          const bonus = this.config.limit.kind === 'moves' ? { moves: m.boss ? 5 : 3 } : { seconds: m.boss ? 12 : 8 };
           if (bonus.moves) this.movesLeft += bonus.moves;
           if (bonus.seconds) this.timeLeft += bonus.seconds;
           out.push({ kind: 'monster-defeat', pos: m.pos, bonus });
@@ -250,7 +250,7 @@ export class Game {
         if (bonus.seconds) this.timeLeft += bonus.seconds;
         out.push({ kind: 'bonus', reason: 'star', ...bonus });
       }
-      if ((e.kind === 'match' || e.kind === 'blast') && m && m.hp > 0 && e.cells.some((p) => inArea(m.pos, p))) hitThisStep = true;
+      if ((e.kind === 'match' || e.kind === 'blast') && m && m.hp > 0 && e.cells.some((p) => inArea(m.pos, p, m.radius))) hitThisStep = true;
     }
     out.forEach((e) => this.tally.apply(e));
     return out;

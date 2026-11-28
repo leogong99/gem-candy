@@ -13,15 +13,18 @@ export interface Monster {
   maxHp: number;
   every: number;
   countdown: number;
+  /** 警戒范围半径:普通怪物 1(3×3),Boss 2(5×5) */
+  radius: number;
+  boss?: boolean;
 }
 
-export const inArea = (m: Pos, p: Pos) => Math.abs(m.r - p.r) <= 1 && Math.abs(m.c - p.c) <= 1;
+export const inArea = (m: Pos, p: Pos, radius = 1) => Math.abs(m.r - p.r) <= radius && Math.abs(m.c - p.c) <= radius;
 
 /** 怪物范围内的可玩格。 */
-export function monsterArea(b: Board, m: Pos): Pos[] {
+export function monsterArea(b: Board, m: Pos, radius = 1): Pos[] {
   const out: Pos[] = [];
-  for (let r = m.r - 1; r <= m.r + 1; r++) {
-    for (let c = m.c - 1; c <= m.c + 1; c++) {
+  for (let r = m.r - radius; r <= m.r + radius; r++) {
+    for (let c = m.c - radius; c <= m.c + radius; c++) {
       if (r >= 0 && c >= 0 && r < b.rows && c < b.cols && b.cells[r * b.cols + c] !== HOLE) out.push({ r, c });
     }
   }
@@ -43,8 +46,8 @@ export function pickMonsterSpot(b: Board, rng: Rng, avoid?: Pos): Pos {
  * 搞乱范围内的普通球:每个换成另一种颜色。条纹球、彩色球、冰封球不受影响。
  * 尽量不让搞乱的结果直接凑成连线(否则怪物反而送分),试 12 次,实在不行就算了。
  */
-export function scramble(b: Board, rng: Rng, m: Pos): { pos: Pos; type: number }[] {
-  const cells = monsterArea(b, m).filter((p) => {
+export function scramble(b: Board, rng: Rng, m: Pos, radius = 1): { pos: Pos; type: number }[] {
+  const cells = monsterArea(b, m, radius).filter((p) => {
     const i = p.r * b.cols + p.c;
     return b.cells[i] >= 0 && b.specials[i] === Special.None && b.ice[i] === 0;
   });

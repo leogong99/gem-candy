@@ -120,7 +120,7 @@ export class BoardView {
     if (!m) return;
     const area = (p: Pos) => {
       const out: Pos[] = [];
-      for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.playable[this.idx(r, c)] && inArea(p, { r, c })) out.push({ r, c });
+      for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.playable[this.idx(r, c)] && inArea(p, { r, c }, m.radius)) out.push({ r, c });
       return out;
     };
     this.monsterView = new MonsterView(this.root, this.tweens, (r, c) => this.cellPos(r, c), area, m);
