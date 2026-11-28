@@ -143,7 +143,29 @@ function showHome() {
 }
 
 const ZONES = [210, 330, 280, 30, 160, 260]; // 每 5 关换一种颜色
-const DECOS = ['🍭', '🍩', '🍬', '☁️', '⭐', '🧁', '🍓', '🎈'];
+/** 每 10 关一个世界:名字、底色、风景。 */
+const WORLDS = [
+  { name: '糖果草原', a: '#bff5b8', b: '#fff1a8', scenes: ['🌳', '🍄', '🌷', '🦋', '🏡', '🐰', '🌻'] },
+  { name: '果冻森林', a: '#aef0dc', b: '#d3c4ff', scenes: ['🌲', '🍬', '🦊', '🍇', '🌿', '🐸', '🍓'] },
+  { name: '冰淇淋雪山', a: '#cfeeff', b: '#ffffff', scenes: ['⛄', '🍦', '❄️', '🐧', '🏔️', '🧊', '🎿'] },
+  { name: '巧克力火山', a: '#ffd2ae', b: '#ffb3a0', scenes: ['🌋', '🍫', '🔥', '🍪', '🦖', '🍩', '🏜️'] },
+  { name: '彩虹云端', a: '#ffd0ee', b: '#c3d4ff', scenes: ['🌈', '☁️', '🦄', '🎈', '⭐', '🎠', '🪁'] },
+  { name: '星空乐园', a: '#c4b9ff', b: '#8cabff', scenes: ['🌙', '⭐', '🪐', '🚀', '✨', '🛸', '🔭'] },
+];
+const hash = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/** 关卡特色标记:显示在节点右上角。 */
+function levelBadge(n: number): string {
+  const c = getLevel(n);
+  if (c.monster) return '👾';
+  if (c.bombs) return '💣';
+  if (c.goals.some((g) => g.kind === 'rock')) return '🪨';
+  if (c.goals.some((g) => g.kind === 'ice')) return '❄️';
+  if (c.limit.kind === 'time') return '⏱';
+  return '';
+}
 
 /** 像 Candy Crush 一样的关卡地图:一条弯弯曲曲的路,第 1 关在最下面,往上走。 */
 function showPicker() {
@@ -167,11 +189,44 @@ function showPicker() {
     }
     return d;
   };
-  const decos = Array.from({ length: Math.ceil(count / 2) }, (_, k) => {
-    const i = k * 2 + 1;
-    const left = k % 2 === 0;
-    const x = left ? Math.max(8, px(i) - amp - 62) : Math.min(W - 48, px(i) + amp + 28);
-    return `<div class="deco" style="left:${x}px;top:${py(i) - 20}px;animation-delay:${(k % 5) * -0.7}s">${DECOS[(k * 3) % DECOS.length]}</div>`;
+  // 世界底色:每 10 关一块,上下渐隐
+  const worldCount = Math.ceil(count / 10);
+  const bands = Array.from({ length: worldCount }, (_, w) => {
+    const wd = WORLDS[w % WORLDS.length];
+    const top = py(Math.min(count - 1, w * 10 + 9)) - gap / 2;
+    const bottom = py(w * 10) + gap / 2 + 40;
+    return `<div style="position:absolute;left:0;width:100%;top:${top}px;height:${bottom - top}px;background:linear-gradient(180deg,transparent 0,${wd.a} 14%,${wd.b} 86%,transparent 100%);opacity:.6"></div>`;
+  }).join('');
+  // 世界横幅
+  const banners = Array.from({ length: worldCount }, (_, w) => {
+    const wd = WORLDS[w % WORLDS.length];
+    return `<div class="banner" style="top:${w === 0 ? py(0) + 56 : py(w * 10) + gap / 2 + 4}px">第 ${w + 1} 章 · ${wd.name}</div>`;
+  }).join('');
+  // 路两边的风景:跟着世界主题,放在路的另一侧
+  const scenery = Array.from({ length: count }, (_, i) => {
+    const wd = WORLDS[Math.floor(i / 10) % WORLDS.length];
+    const side = Math.sin(i * 0.9) >= 0 ? -1 : 1;
+    const out: string[] = [];
+    for (let k = 0; k < 2; k++) {
+      const h = hash(i * 3 + k);
+      const emoji = wd.scenes[Math.floor(hash(i * 7 + k + 1) * wd.scenes.length)];
+      const size = 30 + Math.floor(h * 22);
+      // 只放在路两侧的空地:k=0 放路的另一侧,k=1 放路的同侧外缘
+      const left = k === 0 ? side < 0 : side > 0;
+      const x = left ? 4 + h * 18 : W - size - 8 - h * 18;
+      const y = py(i) - 30 + (h - 0.5) * 40 + k * 46;
+      out.push(`<div class="deco" style="left:${x}px;top:${y}px;font-size:${size}px;animation-delay:${((i + k) % 6) * -0.8}s">${emoji}</div>`);
+    }
+    return out.join('');
+  }).join('');
+  // 飘动的云
+  const clouds = Array.from({ length: Math.ceil(count / 3) }, (_, k) => `<div class="cloud" style="top:${py(k * 3 + 1) - 70}px;left:${hash(k + 40) * W * 0.7}px;animation-duration:${18 + hash(k) * 14}s;animation-delay:${-hash(k + 9) * 20}s;font-size:${40 + hash(k + 3) * 30}px">☁️</div>`).join('');
+  // 每 5 关路边放个宝箱,每 10 关的关卡有皇冠
+  const chests = Array.from({ length: Math.floor(count / 5) }, (_, k) => {
+    const i = k * 5 + 4;
+    const side = Math.sin(i * 0.9) >= 0 ? 1 : -1;
+    const x = Math.min(W - 54, Math.max(4, px(i) + side * 66 - 18));
+    return `<div class="chest${i + 1 < unlocked ? ' open' : ''}" style="left:${x}px;top:${py(i) - 20}px">${i + 1 < unlocked ? '🎁' : '🔒'}</div>`;
   }).join('');
   const nodes = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
@@ -179,15 +234,17 @@ function showPicker() {
     const locked = n > unlocked;
     const cur = n === unlocked;
     const s = stars[n] ?? 0;
-    const bg = cur ? `linear-gradient(135deg,#ff9f1c,#ff4d8d)` : `linear-gradient(135deg,hsl(${hue} 85% 68%),hsl(${hue + 25} 80% 58%))`;
-    return `<div class="node${locked ? ' locked' : ''}${cur ? ' cur' : ''}" data-n="${n}" style="left:${px(i)}px;top:${py(i)}px;background:${bg}">${n}${s ? `<span class="st">${'★'.repeat(s)}</span>` : ''}</div>`;
+    const boss = n % 10 === 0;
+    const badge = levelBadge(n);
+    const bg = cur ? `linear-gradient(135deg,#ff9f1c,#ff4d8d)` : boss ? 'linear-gradient(135deg,#ffd34d,#ff9f1c)' : `linear-gradient(135deg,hsl(${hue} 85% 68%),hsl(${hue + 25} 80% 58%))`;
+    return `<div class="node${locked ? ' locked' : ''}${cur ? ' cur' : ''}${boss ? ' boss' : ''}" data-n="${n}" style="left:${px(i)}px;top:${py(i)}px;background:${bg}">${boss ? '<span class="crown">👑</span>' : ''}${n}${badge ? `<span class="badge">${badge}</span>` : ''}${s ? `<span class="st">${'★'.repeat(s)}</span>` : ''}</div>`;
   }).join('');
   inner.style.height = `${H}px`;
-  inner.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  inner.innerHTML = `${bands}${scenery}${clouds}${banners}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
       <path d="${road(0, count - 1)}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="26" stroke-linecap="round"/>
       <path d="${road(0, unlocked - 1)}" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
       <path d="${road(0, unlocked - 1)}" fill="none" stroke="#ffc94d" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 16"/>
-    </svg>${decos}${nodes}<div class="hero" style="left:${px(unlocked - 1)}px;top:${py(unlocked - 1)}px">💎</div>`;
+    </svg>${chests}${nodes}<div class="hero" style="left:${px(unlocked - 1)}px;top:${py(unlocked - 1)}px">💎</div>`;
   inner.querySelectorAll<HTMLElement>('.node').forEach((el) => {
     el.onclick = () => {
       unlockAudio();

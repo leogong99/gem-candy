@@ -58,7 +58,15 @@
     @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
     .hero { position: absolute; margin: -78px 0 0 -18px; font-size: 38px; z-index: 4; pointer-events: none; animation: hop 1s ease-in-out infinite; filter: drop-shadow(0 4px 4px rgba(60,50,120,.3)); }
     @keyframes hop { 50% { transform: translateY(-10px); } }
-    .deco { position: absolute; font-size: 34px; opacity: .85; pointer-events: none; animation: bob 4s ease-in-out infinite; }
+    .node .badge { position: absolute; top: -8px; right: -10px; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; box-shadow: 0 2px 6px rgba(60,50,120,.3); text-shadow: none; }
+    .node.locked .badge { opacity: .6; }
+    .node.boss { width: 66px; height: 66px; margin: -33px 0 0 -33px; border-color: #fff4b8; font-size: 26px; }
+    .node .crown { position: absolute; top: -26px; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: 28px; filter: drop-shadow(0 2px 2px rgba(60,50,120,.3)); }
+    .banner { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 7px 20px; border-radius: 999px; font-weight: 900; font-size: 15px; color: #fff; background: linear-gradient(135deg,#7c5cff,#5b8cff); border: 3px solid #fff; box-shadow: 0 4px 12px rgba(60,50,120,.3); z-index: 2; }
+    .chest { position: absolute; font-size: 34px; z-index: 2; animation: hop 2.2s ease-in-out infinite; filter: drop-shadow(0 3px 3px rgba(60,50,120,.3)); }
+    .cloud { position: absolute; left: 0; opacity: .8; pointer-events: none; animation: drift 24s linear infinite alternate; }
+    @keyframes drift { from { transform: translateX(-30px); } to { transform: translateX(60px); } }
+    .deco { position: absolute; font-size: 34px; opacity: .95; filter: drop-shadow(0 4px 3px rgba(60,50,120,.2)); pointer-events: none; animation: bob 4s ease-in-out infinite; }
 
 
     #homeBtn { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; flex: none; padding: 8px 20px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.8); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
