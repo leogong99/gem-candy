@@ -421,27 +421,116 @@ export class BoardView {
   private async animBlast(e: Extract<GameEvent, { kind: 'blast' }>) {
     const o = this.cellPos(e.origin.r, e.origin.c);
     const jobs: Promise<void>[] = [];
-    const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, depthWrite: false, depthTest: false });
 
-    if (e.special === Special.StripeRow || e.special === Special.StripeCol) {
+    const isStripe = e.special === Special.StripeRow || e.special === Special.StripeCol;
+    const CHARGE = isStripe ? 170 : 0; // 条纹球发动前先蓄力
+    const TRAVEL = 340; // 光束从球心扫到两端的时间
+    let cellDelay: (d: number) => number = (d) => (e.special === Special.Rainbow ? 160 : d * 35);
+    if (isStripe) {
       const horiz = e.special === Special.StripeRow;
-      const len = (horiz ? this.cols : this.rows) + 1;
-      const mat = beamMat();
-      const beam = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.62), mat);
-      beam.position.set(horiz ? 0 : o.x, horiz ? o.y : 0, 0.5);
-      if (!horiz) beam.rotation.z = Math.PI / 2;
-      this.root.add(beam);
+      const half = ((horiz ? this.cols : this.rows) + 1) / 2;
+      cellDelay = (d) => CHARGE + (d / half) * TRAVEL;
+      const root = this.root;
+      // 1) 蓄力:原地一圈圈收拢的光环 + 球体鼓胀发亮
+      const src = this.meshes[this.idx(e.origin.r, e.origin.c)];
+      for (let k = 0; k < 2; k++) {
+        const rm = new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+        const rg = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), rm);
+        rg.position.set(o.x, o.y, 0.6);
+        root.add(rg);
+        jobs.push(
+          this.tweens
+            .add(CHARGE, (t) => {
+              const sc = 2.2 - 1.7 * t;
+              rg.scale.set(sc, sc, 1);
+              rm.opacity = 0.9 * t;
+            }, ease.linear, k * 50)
+            .then(() => {
+              rg.removeFromParent();
+              rg.geometry.dispose();
+              rm.dispose();
+            }),
+        );
+      }
+      if (src) {
+        jobs.push(
+          this.tweens.add(CHARGE, (t) => {
+            const k = 1 + 0.28 * Math.sin(t * Math.PI * 3) * t + 0.15 * t;
+            src.scale.setScalar(k);
+          }),
+        );
+      }
+      // 2) 光束:多层(外层橙光、中层金、内层白芯),从球心同时向两端推进,尾巴随后慢慢熄灭
+      const layers: { h: number; color: number; op: number }[] = [
+        { h: 1.25, color: 0xff8a00, op: 0.35 },
+        { h: 0.8, color: 0xffc233, op: 0.85 },
+        { h: 0.3, color: 0xffffff, op: 1 },
+      ];
+      const grp = new THREE.Group();
+      grp.position.set(o.x, o.y, 0.5);
+      if (!horiz) grp.rotation.z = Math.PI / 2;
+      root.add(grp);
+      const halves: THREE.Mesh[] = [];
+      const mats: THREE.MeshBasicMaterial[] = [];
+      for (const L of layers) {
+        for (const dir of [1, -1]) {
+          const g = new THREE.PlaneGeometry(half, L.h);
+          g.translate(half / 2, 0, 0);
+          const mt = new THREE.MeshBasicMaterial({ color: L.color, transparent: true, opacity: 0, depthWrite: false, depthTest: false });
+          const m = new THREE.Mesh(g, mt);
+          if (dir < 0) m.rotation.z = Math.PI;
+          m.scale.x = 0.001;
+          grp.add(m);
+          halves.push(m);
+          mats.push(mt);
+        }
+      }
+      // 光束头部的亮球
+      const heads: THREE.Mesh[] = [];
+      for (const dir of [1, -1]) {
+        const hm = new THREE.MeshBasicMaterial({ color: 0xfff6c8, transparent: true, depthWrite: false, depthTest: false });
+        const h = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), hm);
+        h.userData.dir = dir;
+        grp.add(h);
+        heads.push(h);
+      }
       jobs.push(
         this.tweens
-          .add(380, (t) => {
-            beam.scale.set(Math.min(1, t * 3), 1 - Math.max(0, t - 0.4) * 1.2, 1);
-            mat.opacity = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.6;
-          })
+          .add(TRAVEL + 420, (t) => {
+            const ms = TRAVEL + 420;
+            const run = Math.min(1, (t * ms) / TRAVEL); // 光束推进进度
+            const fade = t * ms < TRAVEL ? 0 : (t * ms - TRAVEL) / 420; // 熄灭进度
+            halves.forEach((m, i) => {
+              m.scale.x = Math.max(0.001, run);
+              const L = layers[Math.floor(i / 2)];
+              m.scale.y = 1 + 0.12 * Math.sin(t * 40 + i) - fade * 0.9;
+              mats[i].opacity = L.op * (1 - fade);
+            });
+            heads.forEach((h) => {
+              h.position.x = h.userData.dir * run * half;
+              const hs = (1 - fade) * (1 + 0.2 * Math.sin(t * 50));
+              h.scale.setScalar(Math.max(0.001, hs));
+              (h.material as THREE.MeshBasicMaterial).opacity = 1 - fade;
+            });
+          }, ease.linear, CHARGE)
           .then(() => {
-            beam.removeFromParent();
-            mat.dispose();
+            grp.removeFromParent();
+            grp.traverse((c) => {
+              const m = c as THREE.Mesh;
+              if (m.geometry) m.geometry.dispose();
+              if (m.material) (m.material as THREE.Material).dispose();
+            });
           }),
       );
+      // 3) 发射瞬间:起点大冲击波 + 金色火花,全屏闪光
+      void this.tweens.wait(CHARGE).then(() => {
+        ring(root, this.tweens, o, 0xffd34d, 2.6);
+        ring(root, this.tweens, o, 0xffffff, 1.6);
+        burst(root, this.tweens, o, 0xffd34d, 40, 2.2);
+        this.flash(0.5);
+        this.punch(1.035);
+        this.shake(0.32);
+      });
     } else {
       // 彩色球:从球心向每个目标放出闪电
       const targets = e.cells.map((p) => ({ p, m: this.meshes[this.idx(p.r, p.c)] }));
@@ -480,7 +569,7 @@ export class BoardView {
       if (!m) continue;
       this.meshes[i] = null;
       const to = this.cellPos(p.r, p.c);
-      const delay = e.special === Special.Rainbow ? 160 : o.distanceTo(to) * 35;
+      const delay = cellDelay(o.distanceTo(to));
       const color = m.userData.type >= 0 ? GEM_COLORS[m.userData.type] : 0xffffff;
       const iced = m.userData.ice > 0;
       jobs.push(
@@ -502,9 +591,13 @@ export class BoardView {
       void this.tweens.wait(delay).then(() => {
         if (iced) burst(this.root, this.tweens, to, ICE_COLOR, 18, 1.4);
         burst(this.root, this.tweens, to, color, 12, 1.1);
+        if (isStripe) {
+          burst(this.root, this.tweens, to, 0xffd34d, 10, 1.6);
+          ring(this.root, this.tweens, to, 0xfff0a0, 0.9);
+        }
       });
     }
-    this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
+    if (!isStripe) this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
     await Promise.all(jobs);
   }
 
