@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd8ff"/><stop offset="1" stop-color="#c9a8ff"/></linearGradient>
+<linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd3ec"/><stop offset="1" stop-color="#ff7ab8"/></linearGradient>
+<linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5fa8"/><stop offset="1" stop-color="#c2308a"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8449a"/><stop offset="1" stop-color="#8f1f78"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#fff6c2" stop-opacity=".95"/><stop offset="1" stop-color="#fff6c2" stop-opacity="0"/></radialGradient>
+</defs>
+
+
+<g transform="translate(512 512) scale(.62) translate(-512 -512)"><g stroke="#fff" stroke-width="14" stroke-linejoin="round">
+<polygon points="512,860 190,420 512,420" fill="url(#l)"/>
+<polygon points="512,860 834,420 512,420" fill="url(#r)"/>
+<polygon points="190,420 330,220 512,420" fill="url(#top)"/>
+<polygon points="834,420 694,220 512,420" fill="#ff9ccd"/>
+<polygon points="330,220 694,220 512,420" fill="#ffe3f2"/>
+</g>
+<polygon points="300,430 400,430 470,700" fill="#fff" opacity=".25"/>
+<g fill="#fff" stroke="#ffd34d" stroke-width="10" stroke-linejoin="round">
+<path d="M830 150 L852 215 L918 237 L852 259 L830 324 L808 259 L742 237 L808 215Z"/>
+<path d="M170 700 L184 742 L226 756 L184 770 L170 812 L156 770 L114 756 L156 742Z"/>
+</g>
+</g></svg>

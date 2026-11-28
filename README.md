@@ -1,4 +1,4 @@
-# 宝石糖果 Gem Candy
+# 糖晶大爆炸 Gem Burst
 
 一款 3D 消球(三消)游戏,目标上架 App Store 和 Google Play。
 
