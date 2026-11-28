@@ -134,6 +134,7 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   if (!isPresent(b.cells[i]) || !isPresent(b.cells[j])) return false;
   if (b.ice[i] > 0 || b.ice[j] > 0) return false; // 冰封的球动不了
   if (b.specials[i] === Special.Rainbow || b.specials[j] === Special.Rainbow) return true;
+  if (isStripe(b.specials[i]) && isStripe(b.specials[j])) return true; // 两个条纹球互换:十字大招
   if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
   const ok = findMatches(b).length > 0;
@@ -228,6 +229,8 @@ interface Activation {
   special: number;
   /** 彩色球清除的颜色;-1 表示全盘 */
   type: number;
+  /** 同一个格子上允许再发动一次(条纹球互换的十字:横竖各一次) */
+  force?: boolean;
 }
 
 const isStripe = (s: number) => s === Special.StripeRow || s === Special.StripeCol;
@@ -267,6 +270,15 @@ function forcedActivations(b: Board, x: Pos, y: Pos): Activation[] {
   const sx = b.specials[idx(b, x.r, x.c)];
   const sy = b.specials[idx(b, y.r, y.c)];
   if (sx === Special.Rainbow && sy === Special.Rainbow) return [{ origin: x, special: Special.Rainbow, type: -1 }];
+  if (isStripe(sx) && isStripe(sy)) {
+    // 两个条纹球互换:在交换后的落点同时放出横、竖两道,两个球自己都用掉
+    b.specials[idx(b, x.r, x.c)] = 0;
+    b.specials[idx(b, y.r, y.c)] = 0;
+    return [
+      { origin: y, special: Special.StripeRow, type: -1 },
+      { origin: y, special: Special.StripeCol, type: -1, force: true },
+    ];
+  }
   if (sx === Special.Rainbow) return [{ origin: x, special: sx, type: getCell(b, y) }];
   if (sy === Special.Rainbow) return [{ origin: y, special: sy, type: getCell(b, x) }];
   return [];
@@ -330,7 +342,7 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     while (queue.length) {
       const a = queue.shift()!;
       const oi = idx(b, a.origin.r, a.origin.c);
-      if (activated.has(oi)) continue;
+      if (activated.has(oi) && !a.force) continue;
       activated.add(oi);
       const targets: number[] = [oi];
       if (a.special === Special.Rainbow) {

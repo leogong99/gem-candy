@@ -485,5 +485,12 @@ function demoStripe() {
   b.cells[at(r - 1, c + 1)] = 3;
   b.cells[at(r + 1, c + 1)] = 2;
   b.specials[at(r, c)] = params.get('demo') === 'col' ? Special.StripeCol : Special.StripeRow;
+  if (params.get('demo') === 'cross') {
+    // 两个条纹球(一横一竖)互换:十字
+    b.specials[at(r, c)] = Special.StripeRow;
+    b.specials[at(r, c + 1)] = Special.StripeCol;
+    setTimeout(() => void attempt({ r, c }, { r, c: c + 1 }), 1500);
+    return;
+  }
   setTimeout(() => void attempt({ r, c: c + 2 }, { r: r + 1, c: c + 2 }), 1500);
 }

@@ -341,3 +341,23 @@ describe('冰封球', () => {
     }
   });
 });
+
+describe('two stripe balls swapped', () => {
+  it('is a valid swap and clears one full row plus one full column', () => {
+    const b = createBoard(createRng(3), 8, 8, 6);
+    // 摆两个相邻的条纹球(换位后落在 (3,3)),周围随意
+    b.specials[3 * 8 + 3] = Special.StripeRow;
+    b.specials[3 * 8 + 4] = Special.StripeCol;
+    expect(isValidSwap(b, { r: 3, c: 3 }, { r: 3, c: 4 })).toBe(true);
+    const ev = playMove(b, { r: 3, c: 3 }, { r: 3, c: 4 }, createRng(9));
+    const blasts = ev.filter((e) => e.kind === 'blast');
+    expect(blasts.map((e) => (e.kind === 'blast' ? e.special : 0)).sort()).toEqual([Special.StripeRow, Special.StripeCol].sort());
+    const firstFall = ev.findIndex((e) => e.kind === 'fall');
+    const cleared = new Set(
+      ev.slice(0, firstFall).flatMap((e) => (e.kind === 'blast' || e.kind === 'match' ? e.cells.map((p) => `${p.r},${p.c}`) : [])),
+    );
+    // 交换后的落点是 (3,4):整行 3 + 整列 4
+    for (let c = 0; c < 8; c++) expect(cleared.has(`3,${c}`)).toBe(true);
+    for (let r = 0; r < 8; r++) expect(cleared.has(`${r},4`)).toBe(true);
+  });
+});
