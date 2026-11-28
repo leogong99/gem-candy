@@ -81,6 +81,7 @@ export type GameEvent =
   | { kind: 'shuffle'; cells: number[]; specials: number[] }
   | { kind: 'monster-tick'; left: number } // 怪物倒计时(还剩几步发作)
   | { kind: 'monster-hit'; pos: Pos; left: number } // 怪物被打到,剩余血量
+  | { kind: 'bonus'; reason: 'chain'; moves?: number; seconds?: number }
   | { kind: 'monster-defeat'; pos: Pos; bonus: { moves?: number; seconds?: number } }
   | { kind: 'monster-act'; from: Pos; to: Pos; changed: { pos: Pos; type: number }[] } // 怪物发作:搞乱周围的球,然后跳走
   | { kind: 'level-end'; result: 'won' | 'lost'; stars: number };

@@ -69,6 +69,8 @@ export class Tally {
   }
 }
 
+export const CHAIN_BONUS_AT = 4;
+
 export class Game {
   readonly rng: Rng;
   readonly board: Board;
@@ -139,6 +141,14 @@ export class Game {
         resolve(this.board, this.rng, seg, null);
         events.push(...this.settle(seg));
       }
+    }
+    // 连锁奖励:一步里连锁到第 4 层以上,奖励 +1 步(步数关)或 +4 秒(限时关)
+    const chain = Math.max(0, ...events.map((e) => (e.kind === 'match' || e.kind === 'blast' ? e.combo : 0)));
+    if (chain >= CHAIN_BONUS_AT && this.status === 'playing') {
+      const bonus = this.config.limit.kind === 'moves' ? { moves: 1 } : { seconds: 4 };
+      if (bonus.moves) this.movesLeft += bonus.moves;
+      if (bonus.seconds) this.timeLeft += bonus.seconds;
+      events.push({ kind: 'bonus', reason: 'chain', ...bonus });
     }
     this.checkEnd(events);
     return events;

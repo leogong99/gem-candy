@@ -299,3 +299,22 @@ describe('怪物', () => {
     expect(n).toBeGreaterThan(5);
   });
 });
+
+describe('chain bonus', () => {
+  it('long chains award extra moves', () => {
+    let seen = 0;
+    for (let seed = 1; seed < 400 && !seen; seed++) {
+      const g = new Game({ ...getLevel(1), seed, goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 50 } });
+      const mv = findHint(g.board);
+      if (!mv) continue;
+      const before = g.movesLeft;
+      const ev = g.play(mv[0], mv[1]);
+      const bonus = ev.find((e) => e.kind === 'bonus');
+      if (bonus) {
+        seen++;
+        expect(g.movesLeft).toBe(before - 1 + 1);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});

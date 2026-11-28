@@ -48,6 +48,10 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
       buzz(120);
     }
   },
+  bonus: () => {
+    sfx.win();
+    buzz([30, 30, 60]);
+  },
   'monster-tick': (e) => sfx.monsterTick(e.left),
   'monster-hit': () => {
     sfx.monsterHit();

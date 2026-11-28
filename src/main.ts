@@ -146,6 +146,7 @@ function debugSpecials() {
 function onEvent(e: GameEvent) {
   shown.apply(e);
   if (e.kind === 'match' || e.kind === 'blast') showCombo(e.combo);
+  if (e.kind === 'bonus') toast(`连锁奖励!${e.moves ? ` +${e.moves} 步` : ` +${e.seconds} 秒`}`);
   if (e.kind === 'monster-act') toast('怪物发飙了!');
   if (e.kind === 'monster-defeat') toast(`击败怪物!${e.bonus.moves ? ` +${e.bonus.moves} 步` : ` +${e.bonus.seconds} 秒`}`);
   if (e.kind === 'level-end') {

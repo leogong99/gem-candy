@@ -55,3 +55,7 @@ TypeScript、Three.js、Vite、Vitest;后续接入 Capacitor 打包 iOS 和 Andr
 - 倒计时归零:怪物发飙,把范围内的普通球随机换色(不会造成现成的三连),然后跳到棋盘上另一个位置,倒计时重置。
 - 两种形态:目标怪物(必须击败才能过关)和障碍怪物(只是捣乱,不要求击败)。
 - 调试:`?level=7&autoplay`;平衡模拟 `npx vite-node scripts/monstersim.ts`。
+
+## 连锁奖励
+
+一步之内连锁到第 4 层及以上,奖励 +1 步(步数关)或 +4 秒(限时关),屏幕提示“连锁奖励!”。
