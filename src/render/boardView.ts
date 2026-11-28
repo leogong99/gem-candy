@@ -348,22 +348,22 @@ export class BoardView {
       // 从中心向外一圈圈炸开(波纹),消得越多越有气势
       const cr = g.cells.reduce((a, p) => a + p.r, 0) / Math.max(1, g.cells.length);
       const cc = g.cells.reduce((a, p) => a + p.c, 0) / Math.max(1, g.cells.length);
-      const ripple = g.cells.length >= 4 || g.combo >= 2 ? 55 : 0;
+      const ripple = g.cells.length >= 4 || g.combo >= 2 ? 40 : 0;
       for (const p of g.cells) {
         const i = this.idx(p.r, p.c);
         const m = this.meshes[i];
         if (!m) continue;
         this.meshes[i] = null;
         const delay = Math.hypot(p.r - cr, p.c - cc) * ripple;
-        const power = 1.3 + g.combo * 0.3 + g.cells.length * 0.1;
+        const power = 1.15 + g.combo * 0.25 + g.cells.length * 0.08;
         jobs.push(
           (async () => {
             if (delay) await this.tweens.wait(delay);
             if (m.userData.ice > 0) burst(this.root, this.tweens, m.position, ICE_COLOR, 18, 1.4); // 冰壳碎裂
-            burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 22 + g.cells.length * 3 + g.combo * 4, power);
-            if (g.cells.length >= 4 || g.combo >= 2) ring(this.root, this.tweens, m.position, GEM_COLORS[g.type], 1.2 + g.combo * 0.25);
+            burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 14 + g.cells.length * 2 + g.combo * 3, power);
+            if (g.cells.length >= 5 || g.combo >= 3) ring(this.root, this.tweens, m.position, GEM_COLORS[g.type], 1.0 + g.combo * 0.2);
             await this.tweens.add(300, (t) => {
-              const s = t < 0.35 ? 1 + 0.6 * (t / 0.35) : 1.6 * (1 - ease.inBack((t - 0.35) / 0.65));
+              const s = t < 0.35 ? 1 + 0.45 * (t / 0.35) : 1.45 * (1 - ease.inBack((t - 0.35) / 0.65));
               m.scale.setScalar(Math.max(0, s));
               m.rotation.z = t * 1.6;
             });
@@ -374,13 +374,13 @@ export class BoardView {
       // 飘起来的得分
       const at = this.cellPos(cr, cc);
       const hot = g.combo >= 3 || g.cells.length >= 5;
-      void floatText(this.root, this.tweens, at, `+${g.points}`, hot ? '#ff3b6b' : '#7c5cff', hot ? 1.6 : 1.2);
+      void floatText(this.root, this.tweens, at, `+${g.points}`, hot ? '#ff3b6b' : '#7c5cff', hot ? 1.3 : 1.0);
     }
     const strong = batch[0].combo + (big >= 5 ? 2 : big >= 4 ? 1 : 0);
-    if (strong >= 1) {
-      this.shake(0.12 * Math.min(5, strong + 1));
-      this.punch(1 + 0.025 * Math.min(6, strong + 1));
-      if (strong >= 2) this.flash(Math.min(0.8, 0.22 * strong));
+    if (strong >= 2) {
+      this.shake(0.08 * Math.min(5, strong));
+      this.punch(1 + 0.016 * Math.min(6, strong));
+      if (strong >= 3) this.flash(Math.min(0.6, 0.17 * strong));
     }
     await Promise.all(jobs);
   }
