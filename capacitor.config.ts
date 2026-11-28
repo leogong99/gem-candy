@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.leogong.gemcandy',
-  appName: '糖晶大爆炸',
+  appName: '闪糖物语',
   webDir: 'dist',
   backgroundColor: '#dfe9ff',
 };

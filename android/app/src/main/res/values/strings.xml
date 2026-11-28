@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">糖晶大爆炸</string>
-    <string name="title_activity_main">糖晶大爆炸</string>
+    <string name="app_name">闪糖物语</string>
+    <string name="title_activity_main">闪糖物语</string>
     <string name="package_name">com.leogong.gemcandy</string>
     <string name="custom_url_scheme">com.leogong.gemcandy</string>
 </resources>

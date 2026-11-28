@@ -1,4 +1,4 @@
-# 糖晶大爆炸 Gem Burst
+# 闪糖物语 Sugar Sparkle
 
 一款 3D 消球(三消)游戏,目标上架 App Store 和 Google Play。
 
