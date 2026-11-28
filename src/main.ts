@@ -228,22 +228,32 @@ function showPicker() {
     const wd = WORLDS[w % WORLDS.length];
     return `<div class="banner" style="top:${w === 0 ? py(0) + 56 : py(w * 10) + gap / 2 + 4}px">第 ${w + 1} 章 · ${wd.name}</div>`;
   }).join('');
-  // 路两边的风景:跟着世界主题,放在路的另一侧
-  const scenery = Array.from({ length: count }, (_, i) => {
-    const wd = WORLDS[Math.floor(i / 10) % WORLDS.length];
-    const side = Math.sin(i * 0.9) >= 0 ? -1 : 1;
-    const out: string[] = [];
-    for (let k = 0; k < 2; k++) {
-      const h = hash(i * 3 + k);
-      const emoji = wd.scenes[Math.floor(hash(i * 7 + k + 1) * wd.scenes.length)];
-      const size = 30 + Math.floor(h * 22);
-      // 只放在路两侧的空地:k=0 放路的另一侧,k=1 放路的同侧外缘
-      const left = k === 0 ? side < 0 : side > 0;
-      const x = left ? 4 + h * 18 : W - size - 8 - h * 18;
-      const y = py(i) - 30 + (h - 0.5) * 40 + k * 46;
-      out.push(`<div class="deco" style="left:${x}px;top:${y}px;font-size:${size}px;animation-delay:${((i + k) % 6) * -0.8}s">${emoji}</div>`);
+  // 背景里随机散落的大大小小糖果物件(软糖球、甜甜圈、星星、宝石、棒棒糖、方糖、包装糖),不再只堆在两边
+  const shape = (kind: number, hue: number, id: string) => {
+    const c1 = `hsl(${hue} 90% 78%)`;
+    const c2 = `hsl(${(hue + 30) % 360} 80% 60%)`;
+    const defs = `<defs><radialGradient id="${id}" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".35" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>`;
+    const f = `url(#${id})`;
+    switch (kind % 7) {
+      case 0: return `${defs}<circle cx="50" cy="50" r="44" fill="${f}"/>`;
+      case 1: return `${defs}<circle cx="50" cy="50" r="32" fill="none" stroke="${f}" stroke-width="26"/>`;
+      case 2: return `${defs}<polygon points="50,6 62,38 96,40 69,61 79,94 50,75 21,94 31,61 4,40 38,38" fill="${f}" stroke-linejoin="round" stroke="${c1}" stroke-width="6"/>`;
+      case 3: return `${defs}<polygon points="50,94 8,38 28,10 72,10 92,38" fill="${f}"/><polyline points="8,38 92,38 50,94 28,10 50,38 72,10" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3"/>`;
+      case 4: return `${defs}<rect x="45" y="48" width="9" height="50" rx="4" fill="#fff" fill-opacity=".85"/><circle cx="50" cy="38" r="32" fill="${f}"/><path d="M50 38 m-18 0 a18 18 0 1 1 18 18" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="6"/>`;
+      case 5: return `${defs}<rect x="14" y="14" width="72" height="72" rx="18" fill="${f}"/>`;
+      default: return `${defs}<polygon points="2,24 28,50 2,76" fill="${c2}"/><polygon points="98,24 72,50 98,76" fill="${c2}"/><ellipse cx="50" cy="50" rx="34" ry="26" fill="${f}"/>`;
     }
-    return out.join('');
+  };
+  const scenery = Array.from({ length: Math.floor(count * 2.4) }, (_, i) => {
+    const r = (k: number) => hash(i * 11 + k * 5 + 3);
+    const big = r(0) < 0.28;
+    const size = big ? 90 + r(1) * 90 : 26 + r(1) * 40;
+    const x = r(2) * (W + size * 0.4) - size * 0.3;
+    const y = (i / (count * 2.4)) * H + (r(3) - 0.5) * gap * 2;
+    const hue = ZONES[Math.floor(i / 12) % ZONES.length] + (r(4) - 0.5) * 70;
+    const op = big ? 0.28 + r(5) * 0.12 : 0.5 + r(5) * 0.3;
+    const blur = big ? 1.5 : 0;
+    return `<svg class="deco3" viewBox="0 0 100 100" style="left:${x}px;top:${y}px;width:${size}px;height:${size}px;opacity:${op};transform:rotate(${Math.floor(r(6) * 360)}deg);filter:blur(${blur}px);animation-delay:${-r(7) * 6}s">${shape(Math.floor(r(8) * 7), hue, `g${i}`)}</svg>`;
   }).join('');
   // 飘动的云
   const clouds = Array.from({ length: Math.ceil(count / 3) }, (_, k) => `<div class="cloud" style="top:${py(k * 3 + 1) - 70}px;left:${hash(k + 40) * W * 0.7}px;animation-duration:${18 + hash(k) * 14}s;animation-delay:${-hash(k + 9) * 20}s;font-size:${40 + hash(k + 3) * 30}px">☁️</div>`).join('');
