@@ -78,6 +78,14 @@ export class BoardView {
 
   private idx = (r: number, c: number) => r * this.cols + c;
 
+  /** 清空棋盘(回到主页时用,只剩背景)。 */
+  clear() {
+    this.root.clear();
+    this.meshes = [];
+    this.monsterView = null;
+    this.selected = null;
+  }
+
   private makeGem(type: number, special: number = Special.None, ice = 0, star = 0, fuse = 0): THREE.Mesh {
     const m =
       type === ROCK

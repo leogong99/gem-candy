@@ -26,6 +26,24 @@
     #combo.pop { animation: pop .9s ease-out; }
     @keyframes pop { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1); } }
 
+    #home { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; }
+    #home.hidden { display: none; }
+    #home h1 { margin: 0; font-size: 56px; letter-spacing: 4px; color: #fff; text-shadow: 0 3px 0 #7c5cff, 0 6px 0 #5b8cff, 0 12px 24px rgba(80,70,160,.4); animation: bob 2.6s ease-in-out infinite; }
+    #home .en { margin-top: -6px; font-weight: 800; letter-spacing: 6px; color: #7c5cff; opacity: .8; font-size: 14px; }
+    @keyframes bob { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
+    #home .menu { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; width: min(78vw, 320px); }
+    #home .big { font-size: 22px; padding: 18px 0; }
+    #home .stat { text-align: center; font-weight: 800; color: var(--ink); opacity: .7; }
+    #pick { position: fixed; inset: 0; z-index: 16; background: rgba(235,228,255,.82); backdrop-filter: blur(6px); display: flex; flex-direction: column; padding: 18px 16px 12px; }
+    #pick.hidden { display: none; }
+    #pick h2 { margin: 6px 0 12px; text-align: center; font-size: 24px; }
+    #grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; padding: 4px; }
+    .lv { position: relative; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 16px; background: rgba(255,255,255,.9); box-shadow: 0 4px 12px rgba(80,70,160,.15); font-weight: 900; font-size: 24px; cursor: pointer; }
+    .lv.cur { background: linear-gradient(135deg, var(--accent), #5b8cff); color: #fff; box-shadow: 0 6px 16px rgba(124,92,255,.45); }
+    .lv .st { font-size: 12px; letter-spacing: 1px; color: #ffb703; height: 14px; }
+    .lv.cur .st { color: #fff; }
+    #homeBtn { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; flex: none; padding: 8px 20px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.8); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
+    #homeBtn.hidden { display: none; }
     #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(60,50,120,.28); backdrop-filter: blur(3px); z-index: 20; }
     #overlay.hidden { display: none; }
     .card { width: min(86vw, 360px); padding: 22px 20px 20px; text-align: center; background: rgba(255,255,255,.92); border-radius: 22px; box-shadow: 0 12px 40px rgba(60,50,120,.3); animation: card .35s cubic-bezier(.2,1.4,.4,1); }
@@ -51,6 +69,17 @@
   </div>
   <div id="combo"></div>
   <div id="app"></div>
+  <div id="home" class="hidden">
+    <h1>宝石糖果</h1>
+    <div class="en">GEM CANDY</div>
+    <div class="menu">
+      <button class="big" id="homeContinue">继续游戏</button>
+      <button class="alt" id="homePick">选择关卡</button>
+      <div class="stat" id="homeStat"></div>
+    </div>
+  </div>
+  <div id="pick" class="hidden"><h2>选择关卡</h2><div id="grid"></div><div class="btns" style="margin-top:10px"><button class="alt" id="pickBack">返回</button></div></div>
+  <button id="homeBtn" class="hidden">☰ 主页</button>
   <div id="overlay" class="hidden"><div class="card" id="card"></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

@@ -3,27 +3,13 @@ import { sfx, unlockAudio } from './audio/sfx';
 import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
+import { debugUnlock, loadStars, loadUnlocked, recordWin } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
 const auto = params.has('autoplay') || params.has('bench');
 
-// ---- 进度存档(最高解锁关卡) ----
-const SAVE_KEY = 'gemcandy.level';
-const loadLevel = () => {
-  try {
-    return Math.max(1, Number(localStorage.getItem(SAVE_KEY)) || 1);
-  } catch {
-    return 1;
-  }
-};
-const saveLevel = (n: number) => {
-  try {
-    localStorage.setItem(SAVE_KEY, String(n));
-  } catch {
-    /* 存不了就算了 */
-  }
-};
+if (params.has('unlock')) debugUnlock(Math.max(1, Number(params.get('unlock')) || 1));
 
 const view = new BoardView($('app'));
 let game!: Game;
@@ -31,7 +17,7 @@ let shown!: Tally; // 界面显示用的得分/进度,跟着动画一个事件�
 let busy = false;
 let started = false;
 let selected: Pos | null = null;
-let levelNo = params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadLevel();
+let levelNo = params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadUnlocked();
 
 const same = (a: Pos, b: Pos) => a.r === b.r && a.c === b.c;
 const adjacent = (a: Pos, b: Pos) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
@@ -103,12 +89,17 @@ function showIntro() {
 
 function showResult(won: boolean, stars: number) {
   const next = won ? levelNo + 1 : levelNo;
+  if (won) recordWin(levelNo, stars);
   showCard(`<h2>${won ? '过关啦!' : won === false && game.config.limit.kind === 'time' ? '时间到了' : '步数用完了'}</h2>
     ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : '<div class="sub">再来一次吧</div>'}
     <div class="sub">得分 ${game.tally.score}</div>
-    <div class="btns">${won ? '' : '<button class="alt" id="skip">跳过本关</button>'}<button id="next">${won ? '下一关' : '重试'}</button></div>`);
+    <div class="btns">${won ? '' : '<button class="alt" id="skip">跳过本关</button>'}<button id="next">${won ? '下一关' : '重试'}</button></div>
+    <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">主页</button></div>`);
+  $('toHome').onclick = () => {
+    hideCard();
+    showHome();
+  };
   $('next').onclick = () => {
-    if (won) saveLevel(next);
     levelNo = next;
     startLevel(levelNo);
   };
@@ -119,6 +110,12 @@ function showResult(won: boolean, stars: number) {
 // ---- 关卡流程 ----
 function startLevel(n: number) {
   levelNo = n;
+  $('home').classList.add('hidden');
+  $('pick').classList.add('hidden');
+  document.body.classList.remove('home');
+  $('hud').style.display = '';
+  $('combo').style.display = '';
+  $('homeBtn').classList.remove('hidden');
   game = new Game(getLevel(n));
   shown = new Tally(game.goals);
   if (params.has('special')) debugSpecials();
@@ -133,6 +130,51 @@ function startLevel(n: number) {
     hideCard();
   } else showIntro();
 }
+
+// ---- 主页 ----
+function showHome() {
+  started = false;
+  busy = false;
+  selected = null;
+  view.clear();
+  hideCard();
+  $('hud').style.display = 'none';
+  $('combo').style.display = 'none';
+  $('homeBtn').classList.add('hidden');
+  $('pick').classList.add('hidden');
+  const unlocked = loadUnlocked();
+  const total = Object.values(loadStars()).reduce((a, b) => a + b, 0);
+  $('homeContinue').textContent = unlocked === 1 ? '开始游戏' : `继续 · 第 ${unlocked} 关`;
+  $('homeStat').textContent = unlocked === 1 ? '' : `已通关 ${unlocked - 1} 关 · ★ ${total}`;
+  $('home').classList.remove('hidden');
+}
+
+function showPicker() {
+  const unlocked = loadUnlocked();
+  const stars = loadStars();
+  $('grid').innerHTML = Array.from({ length: unlocked }, (_, i) => {
+    const n = i + 1;
+    const s = stars[n] ?? 0;
+    return `<div class="lv${n === unlocked ? ' cur' : ''}" data-n="${n}">${n}<div class="st">${s ? '★'.repeat(s) : n === unlocked ? '新' : ''}</div></div>`;
+  }).join('');
+  $('grid').querySelectorAll<HTMLElement>('.lv').forEach((el) => {
+    el.onclick = () => {
+      unlockAudio();
+      startLevel(Number(el.dataset.n));
+    };
+  });
+  $('pick').classList.remove('hidden');
+  const cur = $('grid').lastElementChild;
+  cur?.scrollIntoView({ block: 'nearest' });
+}
+
+$('homeContinue').onclick = () => {
+  unlockAudio();
+  startLevel(loadUnlocked());
+};
+$('homePick').onclick = showPicker;
+$('pickBack').onclick = () => $('pick').classList.add('hidden');
+$('homeBtn').onclick = showHome;
 
 function debugSpecials() {
   const b = game.board;
@@ -273,4 +315,8 @@ if (auto) {
   setTimeout(loop, 600);
 }
 
-startLevel(levelNo);
+if (params.has('level') || auto) startLevel(levelNo);
+else {
+  showHome();
+  if (params.has('pick')) showPicker();
+}
