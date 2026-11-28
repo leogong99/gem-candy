@@ -393,3 +393,16 @@ describe('replaying a level', () => {
     expect(c.board.cells).toEqual(a.board.cells); // 同一个种子仍可复现
   });
 });
+
+describe('victory finale', () => {
+  it('wins, then auto-fires every remaining stripe/rainbow ball before level-end', () => {
+    const g = new Game({ ...getLevel(1), seed: 7, goals: [{ kind: 'score', target: 1 }], limit: { kind: 'moves', value: 50 } });
+    // 撒几个特殊球
+    [3, 17, 30].forEach((i, k) => (g.board.specials[i] = k === 2 ? 3 : 1 + (k % 2)));
+    const mv = findHint(g.board)!;
+    const ev = g.play(mv[0], mv[1]);
+    expect(g.status).toBe('won');
+    expect(ev[ev.length - 1].kind).toBe('level-end');
+    expect(g.board.specials.some((s, i) => s !== 0 && g.board.cells[i] >= 0)).toBe(false);
+  });
+});

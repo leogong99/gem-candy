@@ -1,4 +1,4 @@
-import { createBoard, hasMoves, playMove, resolve } from './board';
+import { createBoard, finale, hasMoves, playMove, resolve } from './board';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
@@ -269,8 +269,11 @@ export class Game {
     if (this.status !== 'playing') return;
     const limit = this.config.limit;
     const left = limit.kind === 'moves' ? this.movesLeft : this.timeLeft;
-    if (this.tally.complete()) this.status = 'won';
-    else if (left <= 0 || this.exploded) this.status = 'lost';
+    if (this.tally.complete()) {
+      this.status = 'won';
+      // 通关后,剩下的条纹球、彩色球一个个自动发动,直到没有为止
+      events.push(...this.settle(finale(this.board, this.rng)));
+    } else if (left <= 0 || this.exploded) this.status = 'lost';
     if (this.status === 'playing') return;
     const ratio = this.status === 'won' ? left / limit.value : 0;
     const stars = this.status === 'won' ? 1 + (ratio >= 0.2 ? 1 : 0) + (ratio >= 0.4 ? 1 : 0) : 0;

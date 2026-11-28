@@ -289,12 +289,14 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
  * 结算棋盘:反复消除、下落、补充,直到没有连线;最后保证还有可走的步,没有就洗牌。
  * swap 是玩家刚做的交换(影响特殊球落点和彩色球发动);怪物搞乱棋盘后的结算传 null。
  */
-export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos; y: Pos } | null): void {
+export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos; y: Pos } | null, forced: Activation[] = []): void {
   let combo = 0;
   let first = swap !== null;
+  let pending = forced;
   for (;;) {
     const groups = findMatches(b);
-    const queue: Activation[] = swap && first ? forcedActivations(b, swap.x, swap.y) : [];
+    const queue: Activation[] = swap && first ? forcedActivations(b, swap.x, swap.y) : [...pending];
+    pending = [];
     const prefer = swap && first ? [swap.x, swap.y] : [];
     first = false;
     if (groups.length === 0 && queue.length === 0) break;
@@ -424,4 +426,25 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     shuffleUntilPlayable(b, rng);
     events.push({ kind: 'shuffle', cells: [...b.cells], specials: [...b.specials] });
   }
+}
+
+/**
+ * 通关收尾:棋盘上所有条纹球、彩色球一个接一个自动发动,直到一个都不剩。
+ * 彩色球消掉棋盘上数量最多的那种颜色。返回这一路的事件流。
+ */
+export function finale(b: Board, rng: Rng): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (let guard = 0; guard < 200; guard++) {
+    const i = b.specials.findIndex((s, k) => s !== 0 && isPresent(b.cells[k]));
+    if (i < 0) break;
+    const origin = { r: Math.floor(i / b.cols), c: i % b.cols };
+    let type = -1;
+    if (b.specials[i] === Special.Rainbow) {
+      const count = new Map<number, number>();
+      b.cells.forEach((v, k) => v >= 0 && k !== i && count.set(v, (count.get(v) ?? 0) + 1));
+      type = [...count.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1;
+    }
+    resolve(b, rng, events, null, [{ origin, special: b.specials[i], type }]);
+  }
+  return events;
 }
