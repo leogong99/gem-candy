@@ -1,4 +1,4 @@
-import { createBoard, finale, hasMoves, playMove, resolve } from './board';
+import { createBoard, finale, hammerCell, hasMoves, playMove, resolve, shuffleBoard } from './board';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
@@ -167,6 +167,21 @@ export class Game {
   /** 棋盘上现在有多少个冰封球(用来设"打碎全部冰"的目标)。 */
   frozenCount() {
     return this.board.ice.filter((x) => x > 0).length;
+  }
+
+  /** 道具:锤子,砸掉一格。不耗步数,怪物和炸弹也不走。 */
+  useHammer(p: Pos): GameEvent[] {
+    if (this.status !== 'playing') return [];
+    const events = this.settle(hammerCell(this.board, this.rng, p));
+    if (!events.length) return events;
+    this.checkEnd(events);
+    return events;
+  }
+
+  /** 道具:洗牌。不耗步数。 */
+  useShuffle(): GameEvent[] {
+    if (this.status !== 'playing') return [];
+    return shuffleBoard(this.board, this.rng);
   }
 
   /** 玩家交换两格。返回事件流;非法交换不耗步数。 */

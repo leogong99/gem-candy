@@ -70,6 +70,11 @@
     .node.boss { width: 66px; height: 66px; margin: -33px 0 0 -33px; border-color: #fff4b8; font-size: 26px; }
     .node .crown { position: absolute; top: -26px; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: 28px; filter: drop-shadow(0 2px 2px rgba(60,50,120,.3)); }
     .banner { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 7px 20px; border-radius: 999px; font-weight: 900; font-size: 15px; color: #fff; background: linear-gradient(135deg,#7c5cff,#5b8cff); border: 3px solid #fff; box-shadow: 0 4px 12px rgba(60,50,120,.3); z-index: 2; }
+    .chest { cursor: pointer; }
+    .chest.open { filter: drop-shadow(0 0 10px #ffd34d) drop-shadow(0 3px 3px rgba(60,50,120,.3)); animation: hop 1s ease-in-out infinite; }
+    .chest.done { opacity: .6; animation: none; }
+    .reward { display: flex; justify-content: center; gap: 22px; margin: 14px 0 6px; font-size: 30px; font-weight: 800; }
+    .reward small { display: block; font-size: 12px; font-weight: 600; opacity: .7; }
     .chest { position: absolute; font-size: 34px; z-index: 2; animation: hop 2.2s ease-in-out infinite; filter: drop-shadow(0 3px 3px rgba(60,50,120,.3)); }
     .cloud { position: absolute; left: 0; opacity: .8; pointer-events: none; animation: drift 24s linear infinite alternate; }
     @keyframes drift { from { transform: translateX(-30px); } to { transform: translateX(60px); } }
@@ -79,8 +84,15 @@
     .deco { position: absolute; font-size: 34px; opacity: .95; filter: drop-shadow(0 4px 3px rgba(60,50,120,.2)); pointer-events: none; animation: bob 4s ease-in-out infinite; }
 
 
-    #homeBtn { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; flex: none; padding: 8px 20px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.8); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
-    #homeBtn.hidden { display: none; }
+    #bar { position: fixed; left: 0; right: 0; bottom: 12px; z-index: 10; display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none; }
+    #bar > * { pointer-events: auto; }
+    #bar.hidden { display: none; }
+    #homeBtn { flex: none; padding: 8px 18px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
+    .tool { position: relative; flex: none; width: 50px; height: 50px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.9); box-shadow: 0 4px 12px rgba(80,70,160,.25); font-size: 24px; line-height: 50px; }
+    .tool .n { position: absolute; right: -2px; top: -4px; min-width: 20px; height: 20px; line-height: 20px; border-radius: 10px; background: #7c5cff; color: #fff; font-size: 12px; font-weight: 800; }
+    .tool.zero { opacity: .45; }
+    .tool.zero .n { background: #9a98b8; }
+    .tool.on { background: #ffe27a; box-shadow: 0 0 0 3px #ff9f1c, 0 4px 12px rgba(80,70,160,.25); }
     @keyframes bob { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
     #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(60,50,120,.28); backdrop-filter: blur(3px); z-index: 20; }
     #overlay.hidden { display: none; }
@@ -109,7 +121,12 @@
   <div id="flash"></div>
   <div id="app"></div>
   <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="langBtn">EN</button></div><div id="map"><div id="mapInner"></div></div><button id="mapPlay">▶ 开始</button></div>
-  <button id="homeBtn" class="hidden">☰ 地图</button>
+  <div id="bar" class="hidden">
+    <button class="tool" id="toolHammer"><span class="ic">🔨</span><span class="n" id="nHammer">0</span></button>
+    <button class="tool" id="toolShuffle"><span class="ic">🔀</span><span class="n" id="nShuffle">0</span></button>
+    <button class="tool" id="toolHint"><span class="ic">💡</span><span class="n" id="nHint">0</span></button>
+    <button id="homeBtn">☰ 地图</button>
+  </div>
   <div id="overlay" class="hidden"><div class="card" id="card"></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

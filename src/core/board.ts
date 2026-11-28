@@ -179,17 +179,23 @@ export const hasMoves = (b: Board) => findHint(b) !== null;
 export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   const slots: number[] = [];
   b.cells.forEach((v, i) => {
-    if (v !== HOLE) slots.push(i);
+    if (v !== HOLE && v !== ROCK) slots.push(i); // 石块不跟着洗
   });
+  const swapSlots = (i: number, j: number) => {
+    [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
+    [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
+    [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
+    [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
+    [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
+  };
   for (let tries = 0; tries < 200; tries++) {
-    for (let k = slots.length - 1; k > 0; k--) {
-      const i = slots[k];
-      const j = slots[randInt(rng, k + 1)];
-      [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
-      [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
-      [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
-      [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
-      [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
+    for (let k = slots.length - 1; k > 0; k--) swapSlots(slots[k], slots[randInt(rng, k + 1)]);
+    // 随机排完几乎必有三连:把连线里的球和别处的球互换,一点点修掉(球的总数和种类不变)
+    for (let fix = 0; fix < 120; fix++) {
+      const ms = findMatches(b);
+      if (!ms.length) break;
+      const cell = ms[0].cells[randInt(rng, ms[0].cells.length)];
+      swapSlots(idx(b, cell.r, cell.c), slots[randInt(rng, slots.length)]);
     }
     if (findMatches(b).length === 0 && hasMoves(b)) return;
   }
@@ -366,6 +372,8 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       const targets: number[] = [oi];
       if (a.special === Special.Rainbow) {
         for (let i = 0; i < b.cells.length; i++) if (isPresent(b.cells[i]) && (a.type < 0 || b.cells[i] === a.type)) targets.push(i);
+      } else if (a.special === Special.None) {
+        // 锤子:只砸这一格
       } else if (a.special === Special.StripeRow) {
         for (let c = 0; c < b.cols; c++) targets.push(idx(b, a.origin.r, c));
       } else {
@@ -478,4 +486,28 @@ export function finale(b: Board, rng: Rng): GameEvent[] {
     resolve(b, rng, events, null, [{ origin, special: b.specials[i], type }]);
   }
   return events;
+}
+
+/** 锤子:砸掉一格(普通球、特殊球、冰封球按"被消到一次"算;石块直接敲碎)。不耗步数。 */
+export function hammerCell(b: Board, rng: Rng, pos: Pos): GameEvent[] {
+  const events: GameEvent[] = [];
+  const i = idx(b, pos.r, pos.c);
+  if (b.cells[i] === ROCK) {
+    b.cells[i] = EMPTY;
+    events.push({ kind: 'rock-break', cells: [pos] });
+    const { moves, spawns } = collapse(b, rng);
+    if (moves.length) events.push({ kind: 'fall', moves });
+    if (spawns.length) events.push({ kind: 'spawn', items: spawns });
+    resolve(b, rng, events, null);
+    return events;
+  }
+  if (!isPresent(b.cells[i])) return events;
+  resolve(b, rng, events, null, [{ origin: pos, special: Special.None, type: -1 }]);
+  return events;
+}
+
+/** 洗牌道具:把棋盘重新打乱(特殊球跟着走),保证有路可走。不耗步数。 */
+export function shuffleBoard(b: Board, rng: Rng): GameEvent[] {
+  shuffleUntilPlayable(b, rng);
+  return [{ kind: 'shuffle', cells: [...b.cells], specials: [...b.specials] }];
 }

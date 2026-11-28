@@ -4,7 +4,7 @@ import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
 import { lang, setLang, t, type Key } from './i18n';
-import { debugUnlock, loadBest, loadStars, loadUnlocked, recordScore, recordWin } from './progress';
+import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -140,7 +140,9 @@ function startLevel(n: number) {
   $('pick').classList.add('hidden');
   $('hud').style.display = '';
   $('combo').style.display = '';
-  $('homeBtn').classList.remove('hidden');
+  $('bar').classList.remove('hidden');
+  hammerMode = false;
+  renderItems();
   // 每次开局换一个新种子:同一关再玩、失败重试,棋盘都不一样。?seed=N 可以固定(调试复现用)。
   const seed = params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0;
   game = new Game({ ...getLevel(n), seed });
@@ -168,7 +170,7 @@ function showHome() {
   hideCard();
   $('hud').style.display = 'none';
   $('combo').style.display = 'none';
-  $('homeBtn').classList.add('hidden');
+  $('bar').classList.add('hidden');
   showPicker();
 }
 
@@ -196,6 +198,29 @@ function levelBadge(n: number): string {
   if (c.goals.some((g) => g.kind === 'ice')) return '❄️';
   if (c.limit.kind === 'time') return '⏱';
   return '';
+}
+
+const ITEM_ICON: Record<ItemKind, string> = { hammer: '🔨', shuffle: '🔀', hint: '💡' };
+
+/** 宝箱奖励:按第几个宝箱轮换,主奖 2 个、副奖 1 个。 */
+function chestReward(lv: number): Partial<Record<ItemKind, number>> {
+  const k = Math.floor(lv / 5);
+  return { [ITEM_KINDS[k % 3]]: 2, [ITEM_KINDS[(k + 1) % 3]]: 1 };
+}
+
+function openChest(lv: number) {
+  if (loadChests().includes(lv)) return;
+  const reward = chestReward(lv);
+  markChest(lv);
+  for (const [k, n] of Object.entries(reward) as [ItemKind, number][]) addItem(k, n);
+  sfx.win();
+  showCard(`<h2>🎁 ${t('chest.title')}</h2>
+    <div class="reward">${(Object.entries(reward) as [ItemKind, number][]).map(([k, n]) => `<span>${ITEM_ICON[k]} ×${n}<small>${t(`item.${k}` as Key)}</small></span>`).join('')}</div>
+    <div class="btns"><button id="chestOk">${t('chest.ok')}</button></div>`);
+  $('chestOk').onclick = () => {
+    hideCard();
+    showPicker();
+  };
 }
 
 /** 像 Candy Crush 一样的关卡地图:一条弯弯曲曲的路,第 1 关在最下面,往上走。 */
@@ -264,11 +289,15 @@ function showPicker() {
   // 飘动的云
   const clouds = Array.from({ length: Math.ceil(count / 3) }, (_, k) => `<div class="cloud" style="top:${py(k * 3 + 1) - 70}px;left:${hash(k + 40) * W * 0.7}px;animation-duration:${18 + hash(k) * 14}s;animation-delay:${-hash(k + 9) * 20}s;font-size:${40 + hash(k + 3) * 30}px">☁️</div>`).join('');
   // 每 5 关路边放个宝箱,每 10 关的关卡有皇冠
+  const claimedChests = loadChests();
   const chests = Array.from({ length: Math.floor(count / 5) }, (_, k) => {
     const i = k * 5 + 4;
     const side = Math.sin(i * 0.9) >= 0 ? 1 : -1;
     const x = Math.min(W - 54, Math.max(4, px(i) + side * 66 - 18));
-    return `<div class="chest${i + 1 < unlocked ? ' open' : ''}" style="left:${x}px;top:${py(i) - 20}px">${i + 1 < unlocked ? '🎁' : '🔒'}</div>`;
+    const lv = i + 1; // 通过这一关就能领
+    const ready = lv < unlocked;
+    const claimed = claimedChests.includes(lv);
+    return `<div class="chest${ready && !claimed ? ' open' : ''}${claimed ? ' done' : ''}" data-lv="${lv}" style="left:${x}px;top:${py(i) - 20}px">${claimed ? '📭' : ready ? '🎁' : '🔒'}</div>`;
   }).join('');
   const nodes = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
@@ -287,6 +316,12 @@ function showPicker() {
       <path d="${road(0, unlocked - 1)}" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
       <path d="${road(0, unlocked - 1)}" fill="none" stroke="#ffc94d" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 16"/>
     </svg>${chests}${nodes}<div class="hero" style="left:${px(unlocked - 1)}px;top:${py(unlocked - 1)}px">💎</div>`;
+  inner.querySelectorAll<HTMLElement>('.chest.open').forEach((el) => {
+    el.onclick = () => openChest(Number(el.dataset.lv));
+  });
+  inner.querySelectorAll<HTMLElement>('.chest:not(.open):not(.done)').forEach((el) => {
+    el.onclick = () => toast(t('chest.locked', { n: el.dataset.lv ?? '' }));
+  });
   inner.querySelectorAll<HTMLElement>('.node').forEach((el) => {
     el.onclick = () => {
       unlockAudio();
@@ -312,6 +347,7 @@ function applyStatic() {
   set('kScore', t('hud.score'));
   set('logoText', t('title'));
   set('mapPlay', t('play'));
+  set('homeBtn', t('map'));
   set('homeBtn', t('map'));
   set('langBtn', t('langBtn'));
 }
@@ -366,6 +402,68 @@ async function run(events: GameEvent[]) {
   renderHud();
 }
 
+// ---- 道具:锤子、洗牌、提示 ----
+let hammerMode = false;
+const ITEM_IDS: Record<ItemKind, [string, string]> = { hammer: ['toolHammer', 'nHammer'], shuffle: ['toolShuffle', 'nShuffle'], hint: ['toolHint', 'nHint'] };
+
+function renderItems() {
+  const items = loadItems();
+  for (const k of ITEM_KINDS) {
+    const [btn, n] = ITEM_IDS[k];
+    $(n).textContent = String(items[k]);
+    $(btn).classList.toggle('zero', items[k] <= 0);
+  }
+  $('toolHammer').classList.toggle('on', hammerMode);
+}
+
+function toggleHammer() {
+  if (!canPlay()) return;
+  if (hammerMode) {
+    hammerMode = false;
+    toast(t('tip.cancel'));
+  } else if (loadItems().hammer <= 0) {
+    toast(t('tip.none'));
+  } else {
+    hammerMode = true;
+    toast(t('tip.hammer'));
+  }
+  renderItems();
+}
+
+async function useShuffleItem() {
+  if (!canPlay()) return;
+  if (!useItem('shuffle')) return void toast(t('tip.none'));
+  hammerMode = false;
+  renderItems();
+  view.select(null);
+  selected = null;
+  await run(game.useShuffle());
+}
+
+async function useHintItem() {
+  if (!canPlay()) return;
+  const h = findHint(game.board);
+  if (!h) return void toast(t('tip.noHint'));
+  if (!useItem('hint')) return void toast(t('tip.none'));
+  renderItems();
+  busy = true;
+  for (let k = 0; k < 2; k++) await Promise.all([view.wiggle(h[0]), view.wiggle(h[1])]);
+  busy = false;
+}
+
+async function smash(cell: Pos) {
+  hammerMode = false;
+  if (!useItem('hammer')) return void renderItems();
+  renderItems();
+  view.select(null);
+  selected = null;
+  await run(game.useHammer(cell));
+}
+
+$('toolHammer').onclick = toggleHammer;
+$('toolShuffle').onclick = () => void useShuffleItem();
+$('toolHint').onclick = () => void useHintItem();
+
 async function attempt(a: Pos, b: Pos) {
   view.select(null);
   selected = null;
@@ -383,6 +481,11 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (!canPlay()) return;
   const cell = view.pickCell(ev.clientX, ev.clientY);
   if (!cell) return;
+  if (hammerMode) {
+    start = null;
+    void smash(cell);
+    return;
+  }
   if (isFrozen(cell)) {
     // 冻住的球动不了
     void view.wiggle(cell);

@@ -427,3 +427,32 @@ describe('boss levels', () => {
     expect(big).toBeGreaterThan(small);
   });
 });
+
+describe('power-ups', () => {
+  it('hammer smashes one cell without costing a move, and the board refills', () => {
+    const g = new Game({ ...getLevel(1), seed: 11 });
+    const moves = g.movesLeft;
+    const before = g.board.cells.filter((v) => v >= 0).length;
+    const ev = g.useHammer({ r: 3, c: 3 });
+    expect(ev.some((e) => e.kind === 'blast')).toBe(true);
+    expect(g.movesLeft).toBe(moves);
+    expect(g.board.cells.filter((v) => v >= 0).length).toBe(before);
+  });
+  it('hammer breaks a rock', () => {
+    const g = new Game({ ...getLevel(12), seed: 2 });
+    const i = g.board.cells.findIndex((v) => v === -4);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const ev = g.useHammer({ r: Math.floor(i / g.board.cols), c: i % g.board.cols });
+    expect(ev.some((e) => e.kind === 'rock-break')).toBe(true);
+    expect(g.board.cells[i]).not.toBe(-4);
+  });
+  it('shuffle keeps the same gems and leaves a playable board', () => {
+    const g = new Game({ ...getLevel(2), seed: 5 });
+    const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
+    const before = sorted(g.board.cells);
+    const ev = g.useShuffle();
+    expect(ev[0].kind).toBe('shuffle');
+    expect(sorted(g.board.cells)).toEqual(before);
+    expect(findHint(g.board)).not.toBeNull();
+  });
+});

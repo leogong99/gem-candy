@@ -2,6 +2,8 @@
 const LEVEL_KEY = 'gemcandy.level';
 const STARS_KEY = 'gemcandy.stars';
 const BEST_KEY = 'gemcandy.best';
+const ITEMS_KEY = 'gemcandy.items';
+const CHESTS_KEY = 'gemcandy.chests';
 
 const read = <T>(key: string, fallback: T, parse: (s: string) => T): T => {
   try {
@@ -54,4 +56,35 @@ export function debugUnlock(n: number) {
   const best: Record<number, number> = {};
   for (let i = 1; i < n; i++) best[i] = 800 + ((i * 937) % 2600);
   write(BEST_KEY, JSON.stringify(best));
+}
+
+/** 道具库存:锤子、洗牌、提示。第一次玩送一些。 */
+export type ItemKind = 'hammer' | 'shuffle' | 'hint';
+export const ITEM_KINDS: ItemKind[] = ['hammer', 'shuffle', 'hint'];
+export type Items = Record<ItemKind, number>;
+const START_ITEMS: Items = { hammer: 2, shuffle: 2, hint: 3 };
+
+export const loadItems = (): Items => read(ITEMS_KEY, { ...START_ITEMS }, (s) => ({ ...START_ITEMS, ...(JSON.parse(s) as Partial<Items>) }));
+const saveItems = (it: Items) => write(ITEMS_KEY, JSON.stringify(it));
+
+/** 用掉一个。没有了返回 false。 */
+export function useItem(kind: ItemKind): boolean {
+  const it = loadItems();
+  if (it[kind] <= 0) return false;
+  it[kind]--;
+  saveItems(it);
+  return true;
+}
+
+export function addItem(kind: ItemKind, n = 1) {
+  const it = loadItems();
+  it[kind] += n;
+  saveItems(it);
+}
+
+/** 已经领过的宝箱(用第几关标记)。 */
+export const loadChests = (): number[] => read(CHESTS_KEY, [] as number[], (s) => JSON.parse(s) as number[]);
+export function markChest(level: number) {
+  const all = loadChests();
+  if (!all.includes(level)) write(CHESTS_KEY, JSON.stringify([...all, level]));
 }
