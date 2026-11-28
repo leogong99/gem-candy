@@ -82,6 +82,27 @@ export const sfx = {
     [2093, 2637, 3136, 3951].forEach((f, i) => tone(f, 0.25, 'sine', 0.07, f * 0.8, i * 0.03));
     tone(900, 0.12, 'square', 0.04, 400);
   },
+  monsterTick: (left: number) => {
+    if (left <= 1) {
+      tone(660, 0.08, 'square', 0.07);
+      tone(660, 0.08, 'square', 0.07, undefined, 0.12);
+    } else tone(440, 0.05, 'triangle', 0.05);
+  },
+  monsterHit: () => {
+    tone(320, 0.2, 'sawtooth', 0.12, 110);
+    tone(90, 0.16, 'square', 0.1, 60);
+  },
+  monsterDie: () => {
+    tone(700, 0.5, 'square', 0.08, 120);
+    [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0.1, undefined, 0.2 + i * 0.07));
+  },
+  /** 怪物咆哮:低沉的锯齿波加一点失谐 */
+  monsterRoar: () => {
+    tone(95, 0.7, 'sawtooth', 0.16, 55);
+    tone(101, 0.7, 'sawtooth', 0.12, 58);
+    tone(48, 0.8, 'sine', 0.2, 35);
+    tone(180, 0.35, 'square', 0.05, 90, 0.1);
+  },
   land: () => tone(140, 0.09, 'sine', 0.14, 80),
   shuffle: () => {
     for (let i = 0; i < 6; i++) tone(400 + i * 120, 0.12, 'triangle', 0.08, undefined, i * 0.05);

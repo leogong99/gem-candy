@@ -42,11 +42,20 @@ export function getLevel(n: number): LevelConfig {
   const types = typesFor(n);
   const base = BASE[shape][types];
   const kind = n % 6; // 目标轮换:1 得分,2 消色,3 打冰,4 得分+消色,5 合成,0 打冰+得分
+  // 怪物关:7、13、19…要击败怪物;14、20、26… 怪物当障碍捣乱(不用打也行)
+  const monsterGoal = n >= 7 && kind === 1;
+  const monsterObstacle = n >= 14 && kind === 2;
+  const monster = monsterGoal
+    ? { hp: Math.min(8, 4 + Math.floor(n / 8)), every: Math.max(3, 6 - Math.floor(n / 12)) }
+    : monsterObstacle
+      ? { hp: 3, every: 5 }
+      : undefined;
   const hasIceGoal = n >= 3 && (kind === 3 || kind === 0);
   const ice = hasIceGoal ? iceFor(n) : n >= 8 && n % 2 === 0 ? { count: 3, layers: 2 } : undefined; // 非冰关偶尔也有冰当障碍
 
   // 相当于多少步;限时关把它换算成秒。冰关要多打几次,步数给多一些
   let moves = Math.round(clamp(26 - n * 0.25, 16, 26));
+  if (monsterGoal && monster) moves = Math.round((6 + monster.hp * 2.4) * (1 - 0.15 * d));
   if (hasIceGoal && ice) moves = Math.round(Math.min(40, 18 + ice.count * ice.layers * 0.8) * (1 - 0.25 * d));
   // 目标相对基准的倍数:0.55 → 1.55(40 关),之后继续缓慢上升,封顶 2.2
   const factor = Math.min(2.2, 0.55 + d + 0.01 * Math.max(0, n - 41));
@@ -54,7 +63,7 @@ export function getLevel(n: number): LevelConfig {
     ? { kind: 'time' as const, value: Math.round(moves * (2.8 - 0.8 * d)) }
     : { kind: 'moves' as const, value: moves };
 
-  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor * (hasIceGoal ? 0.6 : 1)) });
+  const scoreGoal = (): Goal => ({ kind: 'score', target: round5(base.score * moves * factor * (hasIceGoal ? 0.6 : monsterGoal ? 0.45 : 1)) });
   const clearGoal = (): Goal => ({
     kind: 'clear',
     type: (n * 7) % types,
@@ -62,11 +71,12 @@ export function getLevel(n: number): LevelConfig {
   });
   const makeGoal = (): Goal => ({ kind: 'make', target: 2 + Math.min(6, Math.floor(n / 5)) });
   const iceGoal = (): Goal => ({ kind: 'ice', target: ice?.count ?? 0 });
+  const monsterGoalObj = (): Goal => ({ kind: 'monster', target: 1 });
 
   let goals: Goal[];
   switch (kind) {
     case 1:
-      goals = [scoreGoal()];
+      goals = monsterGoal ? [monsterGoalObj(), scoreGoal()] : [scoreGoal()];
       break;
     case 2:
       goals = [clearGoal()];
@@ -83,5 +93,5 @@ export function getLevel(n: number): LevelConfig {
     default:
       goals = n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
   }
-  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice };
+  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, monster };
 }

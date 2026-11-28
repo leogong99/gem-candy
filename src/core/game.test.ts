@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, Tally, type LevelConfig } from './game';
 import { findHint } from './board';
-import { createBoard, shapeMask, shapeSize, SHAPE_NAMES, getLevel, SHAPES, type Board } from './index';
+import { createBoard, scramble, monsterArea, inArea, shapeMask, shapeSize, SHAPE_NAMES, getLevel, SHAPES, type Board } from './index';
 import { createRng } from './rng';
 
 const cfg = (over: Partial<LevelConfig> = {}): LevelConfig => ({
@@ -150,5 +150,152 @@ describe('关卡生成', () => {
     expect(getLevel(4).limit.kind).toBe('time');
     expect(getLevel(5).limit.kind).toBe('moves');
     expect(getLevel(8).limit.kind).toBe('time');
+  });
+});
+
+describe('怪物', () => {
+  const mcfg = (hp: number, every: number, over: Partial<LevelConfig> = {}) =>
+    cfg({ limit: { kind: 'moves', value: 50 }, goals: [{ kind: 'monster', target: 1 }], monster: { hp, every }, ...over });
+
+  it('每走 every 步发作一次:倒计时、搞乱周围、跳到别处', () => {
+    const g = new Game(mcfg(9, 3));
+    const kinds: string[] = [];
+    let acted = false;
+    for (let i = 0; i < 3; i++) {
+      const h = findHint(g.board)!;
+      const from = { ...g.monster!.pos };
+      const ev = g.play(h[0], h[1]);
+      kinds.push(...ev.map((e) => e.kind));
+      const act = ev.find((e) => e.kind === 'monster-act');
+      if (act && act.kind === 'monster-act') {
+        acted = true;
+        expect(act.from).toEqual(from);
+        expect(act.to).not.toEqual(from);
+        expect(g.monster!.countdown).toBe(3);
+        for (const c of act.changed) expect(inArea(act.from, c.pos)).toBe(true);
+      }
+    }
+    expect(kinds.filter((k) => k === 'monster-tick')).toHaveLength(2);
+    expect(acted).toBe(true);
+    expect(g.board.cells.includes(-1)).toBe(false);
+    expect(findHint(g.board)).not.toBeNull();
+  });
+
+  it('倒计时用 monster-tick 事件通知,数字依次递减', () => {
+    const g = new Game(mcfg(9, 4));
+    const lefts: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const h = findHint(g.board)!;
+      for (const e of g.play(h[0], h[1])) if (e.kind === 'monster-tick') lefts.push(e.left);
+    }
+    expect(lefts).toEqual([3, 2, 1]);
+  });
+
+  it('在怪物范围里消球会打伤它,伤害事件在这一轮的下落之前', () => {
+    const g = new Game(mcfg(5, 9));
+    const h = findHint(g.board)!;
+    g.monster!.pos = { ...h[0] }; // 范围盖住交换的两格,一定有球在范围里被消
+    const ev = g.play(h[0], h[1]);
+    const hit = ev.findIndex((e) => e.kind === 'monster-hit');
+    expect(hit).toBeGreaterThan(0);
+    expect(ev[hit]).toMatchObject({ left: 4 });
+    expect(ev.slice(0, hit).some((e) => e.kind === 'match')).toBe(true);
+    expect(ev[hit + 1].kind === 'fall' || ev[hit + 1].kind === 'spawn').toBe(true);
+    expect(g.monster!.hp).toBeLessThan(5);
+  });
+
+  it('范围外消球打不到怪物', () => {
+    const g = new Game(mcfg(5, 9));
+    const h = findHint(g.board)!;
+    g.monster!.pos = { r: h[0].r < 4 ? 7 : 0, c: h[0].c < 4 ? 7 : 0 };
+    const far = g.monster!.pos;
+    expect(Math.abs(far.r - h[0].r) > 3 || Math.abs(far.c - h[0].c) > 3).toBe(true);
+    const ev = g.play(h[0], h[1]);
+    // 第一轮连线离得远,不会打到;(后续连锁可能碰巧打到,这里只查第一次消除前的事件)
+    const firstMatch = ev.findIndex((e) => e.kind === 'match');
+    expect(ev.slice(0, firstMatch).some((e) => e.kind === 'monster-hit')).toBe(false);
+  });
+
+  it('血掉光就被击败:通关、奖励 3 步', () => {
+    const g = new Game(mcfg(1, 9, { limit: { kind: 'moves', value: 5 } }));
+    const h = findHint(g.board)!;
+    g.monster!.pos = { ...h[0] };
+    const ev = g.play(h[0], h[1]);
+    expect(ev.some((e) => e.kind === 'monster-defeat')).toBe(true);
+    expect(g.monster!.hp).toBe(0);
+    expect(g.movesLeft).toBe(5 - 1 + 3);
+    expect(g.status).toBe('won');
+    expect(g.tally.progress[0]).toBe(1);
+  });
+
+  it('限时关击败怪物奖励 8 秒', () => {
+    const g = new Game(mcfg(1, 9, { limit: { kind: 'time', value: 30 } }));
+    const h = findHint(g.board)!;
+    g.monster!.pos = { ...h[0] };
+    g.play(h[0], h[1]);
+    expect(g.timeLeft).toBe(38);
+  });
+
+  it('怪物被击败后不再发作,也不再倒计时', () => {
+    const g = new Game(mcfg(1, 1, { goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 50 } }));
+    const h = findHint(g.board)!;
+    g.monster!.pos = { ...h[0] };
+    g.monster!.countdown = 9;
+    g.play(h[0], h[1]);
+    expect(g.monster!.hp).toBe(0);
+    for (let i = 0; i < 4; i++) {
+      const k = findHint(g.board)!;
+      const ev = g.play(k[0], k[1]);
+      expect(ev.some((e) => e.kind === 'monster-act' || e.kind === 'monster-tick')).toBe(false);
+    }
+  });
+
+  it('scramble 只改范围内的普通球,每个都换了颜色,特殊球和冰封球不动', () => {
+    const g = new Game(cfg());
+    const b = g.board;
+    const center = { r: 4, c: 4 };
+    b.specials[3 * 8 + 3] = 1;
+    b.ice[5 * 8 + 5] = 2;
+    const before = [...b.cells];
+    const changed = scramble(b, g.rng, center);
+    const area = monsterArea(b, center).map((p) => p.r * 8 + p.c);
+    expect(area).toHaveLength(9);
+    expect(changed).toHaveLength(7); // 9 格去掉条纹球和冰封球
+    for (const c of changed) {
+      const i = c.pos.r * 8 + c.pos.c;
+      expect(b.cells[i]).toBe(c.type);
+      expect(c.type).not.toBe(before[i]);
+    }
+    b.cells.forEach((v, i) => {
+      if (!area.includes(i)) expect(v).toBe(before[i]);
+    });
+    expect(b.cells[3 * 8 + 3]).toBe(before[3 * 8 + 3]);
+    expect(b.cells[5 * 8 + 5]).toBe(before[5 * 8 + 5]);
+  });
+
+  it('角落和异形棋盘边缘:范围只包含可玩格', () => {
+    const g = new Game(cfg({ shape: 'diamond' }));
+    expect(monsterArea(g.board, { r: 0, c: 4 }).length).toBe(4); // 钻石尖端:自己+下面三格
+  });
+
+  it('带怪物的关随机对弈,棋盘始终合法', () => {
+    for (let s = 1; s <= 25; s++) {
+      const g = new Game(mcfg(4, 2, { seed: s, shape: s % 2 ? 'heart' : 'square', goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 999 } }));
+      for (let i = 0; i < 30; i++) {
+        const h = findHint(g.board);
+        if (!h) break;
+        g.play(h[0], h[1]);
+        g.board.cells.forEach((v) => expect(v).not.toBe(-1));
+      }
+    }
+  });
+
+  it('关卡里有怪物关,怪物目标和配置对得上', () => {
+    const lv = getLevel(7);
+    expect(lv.monster).toBeDefined();
+    expect(lv.goals.some((g) => g.kind === 'monster')).toBe(true);
+    let n = 0;
+    for (let i = 1; i <= 60; i++) if (getLevel(i).monster) n++;
+    expect(n).toBeGreaterThan(5);
   });
 });

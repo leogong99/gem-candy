@@ -3,9 +3,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
+import { MonsterView } from './monsterView';
 import { burst } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
 import { Tweens, ease } from './tween';
+import { inArea, type Monster } from '../core/monster';
 
 
 /** 3D 棋盘视图:负责场景、相机、灯光、托盘和宝石摆放。不含规则。 */
@@ -18,6 +20,7 @@ export class BoardView {
   private raycaster = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private selected: Pos | null = null;
+  private monsterView: MonsterView | null = null;
   private geos = createGemGeometries();
   private mats = createGemMaterials();
   private ice = createIceAssets();
@@ -59,6 +62,7 @@ export class BoardView {
     this.cols = board.cols;
     this.playable = board.cells.map((v) => v !== HOLE);
     this.root.clear();
+    this.monsterView = null;
     this.selected = null;
     this.meshes = new Array(board.cells.length).fill(null);
     this.root.add(this.makeTray());
@@ -88,6 +92,18 @@ export class BoardView {
     return m;
   }
 
+  /** 放上怪物(没有怪物的关传 null)。要在 build 之后调用。 */
+  setMonster(m: Monster | null) {
+    this.monsterView = null;
+    if (!m) return;
+    const area = (p: Pos) => {
+      const out: Pos[] = [];
+      for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.playable[this.idx(r, c)] && inArea(p, { r, c })) out.push({ r, c });
+      return out;
+    };
+    this.monsterView = new MonsterView(this.root, this.tweens, (r, c) => this.cellPos(r, c), area, m);
+  }
+
   /** 按棋盘内容整体重摆(开局、洗牌用)。 */
   sync(board: Board) {
     this.meshes.forEach((m) => m?.removeFromParent());
@@ -106,6 +122,7 @@ export class BoardView {
   /** 每帧调用:推进动画,宝石轻轻摇摆。 */
   update(dtMs: number, timeMs: number) {
     this.tweens.update(dtMs);
+    this.monsterView?.update(timeMs);
     for (const m of this.meshes) {
       if (!m) continue;
       if (m.userData.special === Special.Rainbow) {
@@ -184,6 +201,23 @@ export class BoardView {
         fire(e);
       } else if (e.kind === 'spawn') {
         await this.animSpawn(e.items);
+        i++;
+      } else if (e.kind === 'monster-tick') {
+        fire(e);
+        await this.monsterView?.setLeft(e.left);
+        i++;
+      } else if (e.kind === 'monster-hit') {
+        fire(e);
+        await this.monsterView?.hit(e.left);
+        i++;
+      } else if (e.kind === 'monster-defeat') {
+        fire(e);
+        await this.monsterView?.defeat();
+        this.monsterView = null;
+        i++;
+      } else if (e.kind === 'monster-act') {
+        fire(e);
+        await this.animMonsterAct(e);
         i++;
       } else if (e.kind === 'shuffle') {
         fire(e);
@@ -370,6 +404,31 @@ export class BoardView {
     }
     this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
     await Promise.all(jobs);
+  }
+
+  /** 怪物发作:吼叫,范围内的球被搞成别的颜色,然后怪物跳走。 */
+  private async animMonsterAct(e: Extract<GameEvent, { kind: 'monster-act' }>) {
+    const mv = this.monsterView;
+    if (!mv) return;
+    await mv.rear();
+    this.shake(0.2);
+    await Promise.all(
+      e.changed.map(async (c, k) => {
+        const i = this.idx(c.pos.r, c.pos.c);
+        const old = this.meshes[i];
+        if (!old) return;
+        const at = this.cellPos(c.pos.r, c.pos.c);
+        await this.tweens.add(150, (t) => old.scale.setScalar(1 - t), ease.inBack, k * 25);
+        old.removeFromParent();
+        burst(this.root, this.tweens, at, 0xff6bd6, 6, 0.7);
+        const m = this.makeGem(c.type);
+        m.position.copy(at);
+        m.scale.setScalar(0);
+        this.meshes[i] = m;
+        await this.tweens.add(260, (t) => m.scale.setScalar(t), ease.outBack);
+      }),
+    );
+    await mv.jump(e.to);
   }
 
   /** 冰封球被打到:冰壳变薄、抖一下、迸出冰屑,球留在原地。 */

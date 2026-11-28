@@ -269,12 +269,21 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
   if (!isValidSwap(b, x, y)) return [{ kind: 'invalid-swap', a: x, b: y }];
   const events: GameEvent[] = [{ kind: 'swap', a: x, b: y }];
   swapCells(b, x, y);
+  resolve(b, rng, events, { x, y });
+  return events;
+}
+
+/**
+ * 结算棋盘:反复消除、下落、补充,直到没有连线;最后保证还有可走的步,没有就洗牌。
+ * swap 是玩家刚做的交换(影响特殊球落点和彩色球发动);怪物搞乱棋盘后的结算传 null。
+ */
+export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos; y: Pos } | null): void {
   let combo = 0;
-  let first = true;
+  let first = swap !== null;
   for (;;) {
     const groups = findMatches(b);
-    const queue: Activation[] = first ? forcedActivations(b, x, y) : [];
-    const prefer = first ? [x, y] : [];
+    const queue: Activation[] = swap && first ? forcedActivations(b, swap.x, swap.y) : [];
+    const prefer = swap && first ? [swap.x, swap.y] : [];
     first = false;
     if (groups.length === 0 && queue.length === 0) break;
     combo++;
@@ -379,5 +388,4 @@ export function playMove(b: Board, x: Pos, y: Pos, rng: Rng): GameEvent[] {
     shuffleUntilPlayable(b, rng);
     events.push({ kind: 'shuffle', cells: [...b.cells], specials: [...b.specials] });
   }
-  return events;
 }

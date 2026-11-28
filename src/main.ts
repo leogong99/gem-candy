@@ -45,6 +45,7 @@ function goalHtml(g: Goal, v: number, done: boolean) {
   if (g.kind === 'clear') label = `<span class="dot" style="background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>消除 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'make') label = `合成特殊球 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'ice') label = `❄ 打碎冰球 ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'monster') label = `👾 击败怪物 ${Math.min(v, g.target)}/${g.target}`;
   return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
 }
 
@@ -59,20 +60,21 @@ function renderHud() {
   $('limitBox').classList.toggle('warn', low && game.status === 'playing');
 }
 
-function showCombo(n: number) {
-  if (n < 2) return;
+function toast(text: string) {
   const el = $('combo');
-  el.textContent = `连锁 ×${n}`;
+  el.textContent = text;
   el.classList.remove('pop');
   void el.offsetWidth;
   el.classList.add('pop');
 }
+const showCombo = (n: number) => n >= 2 && toast(`连锁 ×${n}`);
 
 // ---- 卡片 ----
 function goalLine(g: Goal) {
   if (g.kind === 'score') return `得分达到 ${g.target}`;
   if (g.kind === 'clear') return `消除 ${g.target} 个<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>宝石`;
   if (g.kind === 'ice') return `❄ 打碎 ${g.target} 个冰封的球(要消好几次)`;
+  if (g.kind === 'monster') return '👾 击败怪物:在它脚下的红色范围里消球,把血打光';
   return `合成 ${g.target} 个特殊球`;
 }
 
@@ -117,6 +119,7 @@ function startLevel(n: number) {
   shown = new Tally(game.goals);
   if (params.has('special')) debugSpecials();
   view.build(game.board);
+  view.setMonster(game.monster);
   selected = null;
   busy = false;
   started = false;
@@ -143,6 +146,8 @@ function debugSpecials() {
 function onEvent(e: GameEvent) {
   shown.apply(e);
   if (e.kind === 'match' || e.kind === 'blast') showCombo(e.combo);
+  if (e.kind === 'monster-act') toast('怪物发飙了!');
+  if (e.kind === 'monster-defeat') toast(`击败怪物!${e.bonus.moves ? ` +${e.bonus.moves} 步` : ` +${e.bonus.seconds} 秒`}`);
   if (e.kind === 'level-end') {
     void (async () => {
       if (e.result === 'won') await view.celebrate();

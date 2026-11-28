@@ -1,4 +1,5 @@
-import { createBoard, hasMoves, playMove } from './board';
+import { createBoard, hasMoves, playMove, resolve } from './board';
+import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
 import type { Board, GameEvent, Pos } from './types';
@@ -8,7 +9,8 @@ export type Goal =
   | { kind: 'score'; target: number } // 得分达到
   | { kind: 'clear'; type: number; target: number } // 消除某种颜色的球
   | { kind: 'make'; target: number } // 合成特殊球(条纹球、彩色球)
-  | { kind: 'ice'; target: number }; // 打碎冰封球
+  | { kind: 'ice'; target: number } // 打碎冰封球
+  | { kind: 'monster'; target: number }; // 击败怪物
 
 export interface LevelConfig {
   id: number;
@@ -20,6 +22,8 @@ export interface LevelConfig {
   goals: Goal[];
   /** 开局随机冰封若干球:count 个,每个 layers 层(最低比 layers 少一层) */
   ice?: { count: number; layers: number };
+  /** 怪物:血量 hp,每 every 步发作一次 */
+  monster?: { hp: number; every: number };
 }
 
 /** 得分和目标进度。游戏内和界面各用一份:界面那份跟着动画一个事件一个事件累加。 */
@@ -36,6 +40,10 @@ export class Tally {
         if (g.kind === 'clear' && g.type === e.type) this.progress[i] += e.cells.length;
         if (g.kind === 'make' && e.create) this.progress[i] += 1;
         if (g.kind === 'ice') this.progress[i] += e.thawed?.length ?? 0;
+      });
+    } else if (e.kind === 'monster-defeat') {
+      this.goals.forEach((g, i) => {
+        if (g.kind === 'monster') this.progress[i] += 1;
       });
     } else if (e.kind === 'blast') {
       this.score += e.points;
@@ -70,12 +78,18 @@ export class Game {
   movesLeft: number;
   timeLeft: number;
   status: 'playing' | 'won' | 'lost' = 'playing';
+  /** 怪物;没有怪物的关为 null,被击败后 hp 为 0 */
+  monster: Monster | null = null;
 
   constructor(readonly config: LevelConfig) {
     this.rng = createRng(config.seed);
     const { rows, cols } = shapeSize(config.shape);
     this.board = createBoard(this.rng, rows, cols, config.types, shapeMask(config.shape));
     if (config.ice) this.freeze(config.ice.count, config.ice.layers);
+    if (config.monster) {
+      const { hp, every } = config.monster;
+      this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every };
+    }
     this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g));
     this.tally = new Tally(this.goals);
     this.movesLeft = config.limit.kind === 'moves' ? config.limit.value : Infinity;
@@ -104,12 +118,59 @@ export class Game {
   /** 玩家交换两格。返回事件流;非法交换不耗步数。 */
   play(a: Pos, b: Pos): GameEvent[] {
     if (this.status !== 'playing') return [];
-    const events = playMove(this.board, a, b, this.rng);
-    if (events[0].kind === 'invalid-swap') return events;
+    const first = playMove(this.board, a, b, this.rng);
+    if (first[0].kind === 'invalid-swap') return first;
     if (this.config.limit.kind === 'moves') this.movesLeft--;
-    events.forEach((e) => this.tally.apply(e));
+    const events = this.settle(first);
+
+    // 怪物:每走一步倒计时减一,到零就发作(这一步已经通关就不发作了)
+    const m = this.monster;
+    if (m && m.hp > 0 && !this.tally.complete()) {
+      m.countdown--;
+      if (m.countdown > 0) {
+        events.push({ kind: 'monster-tick', left: m.countdown });
+      } else {
+        const from = m.pos;
+        const to = pickMonsterSpot(this.board, this.rng, from);
+        const changed = scramble(this.board, this.rng, from);
+        m.pos = to;
+        m.countdown = m.every;
+        const seg: GameEvent[] = [{ kind: 'monster-act', from, to, changed }];
+        resolve(this.board, this.rng, seg, null);
+        events.push(...this.settle(seg));
+      }
+    }
     this.checkEnd(events);
     return events;
+  }
+
+  /**
+   * 处理一段事件:插入"怪物被打到/击败"事件(玩家每走一步,只要范围内有球被消,就打一下,连锁也只算一下),
+   * 击败的奖励立刻生效,最后把所有事件计入得分和目标。
+   */
+  private settle(seg: GameEvent[]): GameEvent[] {
+    const m = this.monster;
+    const out: GameEvent[] = [];
+    let hitThisStep = false;
+    let damaged = false; // 每段事件最多伤一次血
+    for (const e of seg) {
+      if ((e.kind === 'fall' || e.kind === 'spawn') && hitThisStep && !damaged && m && m.hp > 0) {
+        hitThisStep = false;
+        damaged = true;
+        m.hp--;
+        out.push({ kind: 'monster-hit', pos: m.pos, left: m.hp });
+        if (m.hp === 0) {
+          const bonus = this.config.limit.kind === 'moves' ? { moves: 3 } : { seconds: 8 };
+          if (bonus.moves) this.movesLeft += bonus.moves;
+          if (bonus.seconds) this.timeLeft += bonus.seconds;
+          out.push({ kind: 'monster-defeat', pos: m.pos, bonus });
+        }
+      }
+      out.push(e);
+      if ((e.kind === 'match' || e.kind === 'blast') && m && m.hp > 0 && e.cells.some((p) => inArea(m.pos, p))) hitThisStep = true;
+    }
+    out.forEach((e) => this.tally.apply(e));
+    return out;
   }
 
   /** 限时关卡的计时,由界面在"没有动画在播"时调用。 */
