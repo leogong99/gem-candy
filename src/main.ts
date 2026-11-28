@@ -4,6 +4,7 @@ import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
 import { lang, setLang, t, type Key } from './i18n';
+import { BossStage, bossFace, bossName } from './bossUi';
 import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -17,6 +18,7 @@ let game!: Game;
 let shown!: Tally; // 界面显示用的得分/进度,跟着动画一个事件一个事件累加
 let busy = false;
 let started = false;
+const stage = new BossStage(document.getElementById('boss')!);
 let selected: Pos | null = null;
 let levelNo = params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadUnlocked();
 
@@ -34,6 +36,7 @@ function goalHtml(g: Goal, v: number, done: boolean) {
   if (g.kind === 'ice') label = `❄ ${t('goal.ice')} ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'bomb') label = `💣 ${t('goal.bomb')} ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'rock') label = `🪨 ${t('goal.rock')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'boss') label = `${game.boss ? bossFace(game.boss.chapter) : '👑'} ${t(`line.boss.${game.boss?.kind ?? 'battle'}` as Key, { name: game.boss ? bossName(game.boss.chapter) : '' })}`;
   if (g.kind === 'monster') label = `👾 ${t('goal.monster')} ${Math.min(v, g.target)}/${g.target}`;
   return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
 }
@@ -83,12 +86,13 @@ function showPraise(e: Extract<GameEvent, { kind: 'match' | 'blast' }>) {
 }
 
 // ---- 卡片 ----
-function goalLine(g: Goal) {
+function goalLine(g: Goal, c: ReturnType<typeof getLevel>) {
   if (g.kind === 'score') return t('line.score', { n: g.target });
   if (g.kind === 'clear') return t('line.clear', { n: g.target, dot: `<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>` });
   if (g.kind === 'ice') return t('line.ice', { n: g.target });
   if (g.kind === 'bomb') return t('line.bomb', { n: g.target });
   if (g.kind === 'rock') return t('line.rock', { n: g.target });
+  if (g.kind === 'boss') return t(`line.boss.${c.boss!.kind}` as Key, { name: bossName(c.boss!.chapter) });
   if (g.kind === 'monster') return t('line.monster');
   return t('line.make', { n: g.target });
 }
@@ -102,13 +106,14 @@ const hideCard = () => $('overlay').classList.add('hidden');
 function showIntro() {
   const c = game.config;
   const limit = t(c.limit.kind === 'moves' ? 'intro.moves' : 'intro.time', { n: c.limit.value });
-  showCard(`<h2>${t('intro.level', { n: c.id })}</h2><div class="sub">${t('intro.board', { shape: t(`shape.${c.shape}` as Key), types: c.types })}</div>${c.monster?.boss ? `<div class="sub boss">${t('intro.boss')}</div>` : ''}
-    <ul><li>${limit}</li>${game.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
+  showCard(`<h2>${t('intro.level', { n: c.id })}</h2><div class="sub">${t('intro.board', { shape: t(`shape.${c.shape}` as Key), types: c.types })}</div>${c.boss ? `<div class="sub boss">${bossFace(c.boss.chapter)} ${t(`boss.story.${c.boss.kind}` as Key, { name: bossName(c.boss.chapter) })}</div>` : ''}
+    <ul><li>${limit}</li>${game.goals.map((g) => `<li>${goalLine(g, c)}</li>`).join('')}</ul>
     <div class="btns"><button id="go">${t('start')}</button></div>`);
   $('go').onclick = () => {
     unlockAudio();
     hideCard();
     started = true;
+    stage.greet();
   };
 }
 
@@ -151,6 +156,8 @@ function startLevel(n: number) {
   if (params.has('demo')) demoStripe();
   view.build(game.board);
   view.setMonster(game.monster);
+  stage.show(game.boss);
+  view.setTopInset(game.boss ? stage.height + 8 : 0);
   selected = null;
   busy = false;
   started = false;
@@ -191,7 +198,7 @@ const hash = (n: number) => {
 /** 关卡特色标记:显示在节点右上角。 */
 function levelBadge(n: number): string {
   const c = getLevel(n);
-  if (c.monster?.boss) return '👹';
+  if (c.boss) return bossFace(c.boss.chapter);
   if (c.monster) return '👾';
   if (c.bombs) return '💣';
   if (c.goals.some((g) => g.kind === 'rock')) return '🪨';
@@ -380,6 +387,10 @@ function onEvent(e: GameEvent) {
   shown.apply(e);
   if (e.kind === 'match' || e.kind === 'blast') showPraise(e);
   if (e.kind === 'bonus') toast(`${t(e.reason === 'star' ? 'bonus.star' : 'bonus.chain')}!${e.moves ? ` ${t('bonus.moves', { n: e.moves })}` : ` ${t('bonus.secs', { n: e.seconds ?? 0 })}`}`);
+  if (e.kind === 'boss' && game.boss) {
+    stage.react(e, game.boss);
+    if (e.act === 'defeat' || e.act === 'free') toast(t(`boss.win.${game.boss.kind}` as Key, { name: bossName(game.boss.chapter) }));
+  }
   if (e.kind === 'monster-act') toast(t('monster.act'));
   if (e.kind === 'monster-defeat') toast(`${t('monster.defeat')}${e.bonus.moves ? ` ${t('bonus.moves', { n: e.bonus.moves })}` : ` ${t('bonus.secs', { n: e.bonus.seconds ?? 0 })}`}`);
   if (e.kind === 'level-end') {
@@ -399,6 +410,7 @@ async function run(events: GameEvent[]) {
   await view.play(events, game.board, onEvent);
   busy = false;
   shown.copyFrom(game.tally);
+  stage.refresh();
   renderHud();
 }
 

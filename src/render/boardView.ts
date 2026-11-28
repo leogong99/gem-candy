@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EMPTY, HOLE, ROCK, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { Backdrop } from './backdrop';
-import { bombBadge, starBadge, type Badge } from './badge';
+import { bombBadge, fairyBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
 import { burst, floatText, ring } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
@@ -102,7 +102,8 @@ export class BoardView {
       m.add(shell);
       m.userData.shell = shell;
     }
-    if (star > 0) m.add(starBadge().sprite);
+    if (star === 2) m.add(fairyBadge().sprite);
+    else if (star > 0) m.add(starBadge().sprite);
     if (fuse > 0) {
       const bb = bombBadge(fuse);
       m.add(bb.sprite);
@@ -284,6 +285,10 @@ export class BoardView {
       } else if (e.kind === 'monster-act') {
         fire(e);
         await this.animMonsterAct(e);
+        i++;
+      } else if (e.kind === 'boss') {
+        fire(e);
+        await this.animBoss(e);
         i++;
       } else if (e.kind === 'shuffle') {
         fire(e);
@@ -626,6 +631,53 @@ export class BoardView {
     await mv.jump(e.to);
   }
 
+  /** 给某格罩上(或加厚)冰壳。 */
+  private setIce(p: Pos, layers: number) {
+    const m = this.meshAt(p.r, p.c);
+    if (!m) return;
+    m.userData.ice = layers;
+    let shell = m.userData.shell as THREE.Mesh | undefined;
+    if (!shell) {
+      shell = new THREE.Mesh(this.ice.geo, this.ice.mats[Math.min(3, layers)]);
+      shell.renderOrder = 2;
+      shell.add(new THREE.LineSegments(this.ice.edges, this.iceLine));
+      m.add(shell);
+      m.userData.shell = shell;
+    } else shell.material = this.ice.mats[Math.min(3, layers)];
+  }
+
+  /** Boss 事件:砸冰(从棋盘上方飞来冰弹)、精灵获救;其余的由界面上的 Boss 自己表现。 */
+  private async animBoss(e: Extract<GameEvent, { kind: 'boss' }>) {
+    if (e.act === 'attack') {
+      this.shake?.(0.25);
+      await Promise.all(
+        e.cells.map(async (a, k) => {
+          const to = this.cellPos(a.pos.r, a.pos.c);
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshBasicMaterial({ color: ICE_COLOR }));
+          ball.position.set(to.x, to.y + this.rows * 0.7 + 2, 1.2);
+          this.root.add(ball);
+          await this.tweens.wait(k * 70);
+          await this.tweens.add(320, (t) => {
+            ball.position.y = to.y + (this.rows * 0.7 + 2) * (1 - t * t);
+            ball.rotation.z = t * 6;
+          });
+          ball.removeFromParent();
+          this.setIce(a.pos, a.layers);
+          burst(this.root, this.tweens, to, ICE_COLOR, 12, 1.1);
+          ring(this.root, this.tweens, to, ICE_COLOR, 1.1);
+        }),
+      );
+    } else if (e.act === 'free') {
+      const at = this.cellPos(e.pos.r, e.pos.c);
+      burst(this.root, this.tweens, at, 0xff8fc8, 28, 1.8);
+      ring(this.root, this.tweens, at, 0xffd34d, 2.4);
+      floatText(this.root, this.tweens, at, '🧚', '#ff5fa8', 1.2);
+      await this.tweens.wait(250);
+    } else if (e.act === 'hit') {
+      this.flash?.(0.12);
+    }
+  }
+
   /** 冰封球被打到:冰壳变薄、抖一下、迸出冰屑,球留在原地。 */
   private async hitIce(p: Pos, left: number) {
     const m = this.meshAt(p.r, p.c);
@@ -742,6 +794,13 @@ export class BoardView {
     return grp;
   }
 
+  private topInset = 0;
+  /** 顶部留出 px 像素给 Boss 舞台,棋盘整体下移缩放。 */
+  setTopInset(px: number) {
+    this.topInset = px;
+    this.resize();
+  }
+
   resize() {
     const w = this.host.clientWidth || window.innerWidth;
     const h = this.host.clientHeight || window.innerHeight;
@@ -750,9 +809,12 @@ export class BoardView {
     const halfW = (this.cols || 8) / 2 + 0.6;
     const halfH = (this.rows || 8) / 2 + 0.6;
     const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const dist = Math.max(halfH / t, halfW / (t * this.camera.aspect));
+    const eff = Math.max(0.5, (h - this.topInset) / h);
+    const dist = Math.max(halfH / (t * eff), halfW / (t * this.camera.aspect));
     this.camera.position.set(0, -dist * 0.12, dist);
     this.camera.lookAt(0, 0, 0);
+    if (this.topInset > 0) this.camera.setViewOffset(w, h, 0, -this.topInset / 2, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.backdrop.layout(this.camera);
   }

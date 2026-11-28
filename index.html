@@ -11,7 +11,7 @@
     #app { position: fixed; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 132px); }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
-    #hud { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; pointer-events: none; }
+    #hud { z-index: 6; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; pointer-events: none; }
     .row { display: flex; gap: 8px; align-items: stretch; }
     .glass { background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); border-radius: 14px; box-shadow: 0 4px 14px rgba(80,70,160,.12); backdrop-filter: blur(6px); }
     .stat { flex: 1; padding: 6px 10px; text-align: center; }
@@ -27,6 +27,30 @@
     #flash { position: fixed; inset: 0; z-index: 9; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.95), rgba(255,236,170,.5) 55%, rgba(255,255,255,0) 80%); }
     #combo.pop { animation: pop 1.1s ease-out; }
     #combo .big { font-size: 52px; letter-spacing: 2px; background: linear-gradient(180deg,#fff 0%,#ffe27a 45%,#ff7ab8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 3px #7c5cff; paint-order: stroke fill; filter: drop-shadow(0 4px 0 rgba(124,92,255,.35)); }
+    #boss { margin-top: 8px; position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 18px; background: linear-gradient(135deg, var(--ba, #ffd1e8), var(--bb, #ff8fc8)); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 6px 16px rgba(80,70,160,.25); }
+    #boss.hidden { display: none; }
+    #boss .bface { font-size: 46px; line-height: 1; filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); animation: bob 2.2s ease-in-out infinite; transform-origin: 50% 90%; }
+    #boss .cage { position: relative; display: inline-block; filter: grayscale(.3); }
+    #boss .cage::after { content: '❄'; position: absolute; right: -8px; bottom: -6px; font-size: 22px; }
+    #boss .binfo { flex: 1; min-width: 0; color: #fff; text-shadow: 0 1px 2px rgba(60,40,120,.45); }
+    #boss .bname { font-weight: 900; font-size: 15px; }
+    #boss .bnext { font-size: 11px; font-weight: 700; opacity: .95; }
+    #boss .hp { height: 12px; border-radius: 8px; background: rgba(0,0,0,.28); overflow: hidden; margin: 3px 0; border: 1.5px solid rgba(255,255,255,.8); }
+    #boss .hp > div { height: 100%; background: linear-gradient(90deg, #ff4d6d, #ffd34d); transition: width .35s; }
+    #boss .feedrow { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-weight: 800; }
+    #boss .pips i { display: inline-block; width: 12px; height: 12px; margin-right: 3px; border-radius: 50%; background: rgba(255,255,255,.35); border: 1.5px solid #fff; }
+    #boss .pips i.on { background: #fff; }
+    #boss .bbubble { position: absolute; right: 8px; top: -14px; max-width: 70%; background: #fff; color: #5b3a8a; font-weight: 800; font-size: 13px; padding: 5px 10px; border-radius: 12px; box-shadow: 0 3px 8px rgba(0,0,0,.2); opacity: 0; transform: translateY(6px) scale(.9); transition: .2s; }
+    #boss .bbubble.on { opacity: 1; transform: none; }
+    #boss .bface.hit { animation: bhit .45s; }
+    #boss .bface.atk { animation: batk .45s; }
+    #boss .bface.eat { animation: beat .45s; }
+    #boss .bface.die { animation: bdie .9s forwards; }
+    @keyframes bob { 50% { transform: translateY(-4px) scale(1.04); } }
+    @keyframes bhit { 0%,100% { transform: none; } 20% { transform: translateX(-8px) rotate(-12deg); filter: brightness(2) saturate(2); } 60% { transform: translateX(6px) rotate(8deg); } }
+    @keyframes batk { 40% { transform: scale(1.45) translateY(10px); } }
+    @keyframes beat { 30% { transform: scale(1.3, .8); } 60% { transform: scale(.9, 1.2); } }
+    @keyframes bdie { to { transform: translateY(30px) rotate(90deg) scale(.4); opacity: 0; } }
     .sub.boss { color: #d6336c; font-weight: 800; margin: 4px 0; }
     #combo .sub { font-size: 26px; color: #ff3b6b; text-shadow: 0 2px 0 #fff, 0 0 8px #fff; }
     @keyframes pop { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1); } }
@@ -116,6 +140,7 @@
       <div class="glass stat"><div class="k" id="kScore">分数</div><div class="v" id="score">0</div></div>
     </div>
     <div id="goals"></div>
+    <div id="boss" class="hidden"></div>
   </div>
   <div id="combo"></div>
   <div id="flash"></div>

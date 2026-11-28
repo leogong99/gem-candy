@@ -441,10 +441,12 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       events.push({ kind: 'rock-break', cells: [...broken].map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })) });
     }
     // 奖励宝石、炸弹:被消掉就收取/拆除
-    const gotStar = [...cleared].filter((i) => b.star[i] > 0);
+    const gotStar = [...cleared].filter((i) => b.star[i] === 1);
+    const gotFairy = [...cleared].filter((i) => b.star[i] === 2);
     const gotBomb = [...cleared].filter((i) => b.fuse[i] > 0);
     const posOf = (i: number) => ({ r: Math.floor(i / b.cols), c: i % b.cols });
     if (gotStar.length) events.push({ kind: 'star-collect', cells: gotStar.map(posOf) });
+    for (const i of gotFairy) events.push({ kind: 'boss', act: 'free', pos: posOf(i) });
     if (gotBomb.length) events.push({ kind: 'bomb-defuse', cells: gotBomb.map(posOf) });
     for (const i of cleared) {
       b.star[i] = 0;

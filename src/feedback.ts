@@ -82,6 +82,19 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
     sfx.monsterRoar();
     buzz([80, 40, 120]);
   },
+  boss: (e) => {
+    if (e.act === 'hit') sfx.monsterHit();
+    else if (e.act === 'feed') sfx.starGet();
+    else if (e.act === 'attack' || e.act === 'rage') {
+      sfx.monsterRoar();
+      buzz([80, 40, 120]);
+    } else if (e.act === 'tick') sfx.monsterTick(e.left);
+    else if (e.act === 'free') sfx.win();
+    else if (e.act === 'defeat') {
+      sfx.monsterDie();
+      buzz([40, 30, 40, 30, 90]);
+    }
+  },
   fall: () => sfx.land(),
   spawn: () => {},
   shuffle: () => {

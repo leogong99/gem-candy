@@ -1,3 +1,4 @@
+import type { BossAct } from './boss';
 export interface Pos {
   r: number; // 行,0 为最上面
   c: number; // 列,0 为最左边
@@ -95,4 +96,5 @@ export type GameEvent =
   | { kind: 'bonus'; reason: 'chain' | 'star'; moves?: number; seconds?: number }
   | { kind: 'monster-defeat'; pos: Pos; bonus: { moves?: number; seconds?: number } }
   | { kind: 'monster-act'; from: Pos; to: Pos; changed: { pos: Pos; type: number }[] } // 怪物发作:搞乱周围的球,然后跳走
+  | ({ kind: 'boss' } & BossAct)
   | { kind: 'level-end'; result: 'won' | 'lost'; stars: number };

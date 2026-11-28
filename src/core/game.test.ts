@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, Tally, type LevelConfig } from './game';
 import { findHint } from './board';
-import { createBoard, scramble, monsterArea, inArea, shapeMask, shapeSize, SHAPE_NAMES, getLevel, SHAPES, type Board } from './index';
+import { createBoard, scramble, monsterArea, inArea, shapeMask, shapeSize, SHAPE_NAMES, getLevel, SHAPES, type Board, type GameEvent } from './index';
 import { createRng } from './rng';
 
 const cfg = (over: Partial<LevelConfig> = {}): LevelConfig => ({
@@ -407,24 +407,87 @@ describe('victory finale', () => {
   });
 });
 
-describe('boss levels', () => {
-  it('every 10th level is a boss with a 5x5 zone and a monster goal', () => {
-    for (const n of [10, 20, 30, 60]) {
-      const c = getLevel(n);
-      expect(c.monster?.boss).toBe(true);
-      expect(c.goals.some((g) => g.kind === 'monster')).toBe(true);
-      const g = new Game({ ...c, seed: 5 });
-      expect(g.monster?.radius).toBe(2);
-      expect(g.monster!.hp).toBeGreaterThanOrEqual(10);
-    }
-    expect(getLevel(9).monster?.boss).toBeUndefined();
+describe('chapter bosses', () => {
+  it('every 10th level is a boss; the three kinds rotate by chapter', () => {
+    const kinds = [10, 20, 30, 40, 50, 60, 70].map((n) => getLevel(n).boss?.kind);
+    expect(kinds).toEqual(['feed', 'battle', 'rescue', 'battle', 'feed', 'rescue', 'feed']);
+    for (const n of [10, 20, 30]) expect(getLevel(n).goals).toEqual([{ kind: 'boss', target: 1 }]);
+    expect(getLevel(9).boss).toBeUndefined();
+    expect(getLevel(11).boss).toBeUndefined();
   });
-  it('a boss scrambles more cells than a small monster', () => {
-    const b = new Game({ ...getLevel(20), seed: 3 });
-    const s = new Game({ ...getLevel(19), seed: 3 });
-    const big = scramble(b.board, createRng(1), { r: 3, c: 3 }, 2).length;
-    const small = scramble(s.board, createRng(1), { r: 3, c: 3 }, 1).length;
-    expect(big).toBeGreaterThan(small);
+
+  it('battle: clearing gems hurts the boss; it freezes gems every few moves', () => {
+    const g = new Game({ ...getLevel(20), seed: 4 });
+    expect(g.boss?.kind).toBe('battle');
+    const max = g.boss!.maxHp;
+    const all: GameEvent[] = [];
+    for (let k = 0; k < 4 && g.status === 'playing'; k++) all.push(...g.play(...findHint(g.board)!));
+    const hits = all.filter((e) => e.kind === 'boss' && e.act === 'hit');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(g.boss!.hp).toBeLessThan(max);
+    expect(all.some((e) => e.kind === 'boss' && e.act === 'attack')).toBe(true);
+    expect(g.board.ice.some((x) => x > 0)).toBe(true);
+  });
+
+  it('battle: a finishing blow defeats the boss and wins the level', () => {
+    const g = new Game({ ...getLevel(20), seed: 4 });
+    g.boss!.hp = 1;
+    const ev = g.play(...findHint(g.board)!);
+    expect(ev.some((e) => e.kind === 'boss' && e.act === 'defeat')).toBe(true);
+    expect(g.status).toBe('won');
+  });
+
+  it('feed: clearing the craved colour feeds the boss; fed enough rounds wins', () => {
+    const g = new Game({ ...getLevel(10), seed: 6 });
+    const bs = g.boss!;
+    expect(bs.kind).toBe('feed');
+    bs.rounds = 2;
+    bs.need = 1;
+    const eat = () => {
+      const i = g.board.cells.findIndex((v, k) => v === bs.color && g.board.ice[k] === 0);
+      return g.useHammer({ r: Math.floor(i / g.board.cols), c: i % g.board.cols });
+    };
+    const first = eat();
+    const fed = first.find((e) => e.kind === 'boss' && e.act === 'feed');
+    expect(fed && fed.kind === 'boss' && fed.act === 'feed' && fed.roundDone).toBe(true);
+    expect(g.status).toBe('playing');
+    eat();
+    expect(g.status).toBe('won');
+  });
+
+  it('feed: other colours do not count', () => {
+    const g = new Game({ ...getLevel(10), seed: 6 });
+    const other = g.board.cells.findIndex((v) => v >= 0 && v !== g.boss!.color);
+    const ev = g.useHammer({ r: Math.floor(other / g.board.cols), c: other % g.board.cols });
+    expect(ev.some((e) => e.kind === 'boss' && e.act === 'feed')).toBe(false);
+    expect(g.boss!.got).toBe(0);
+  });
+
+  it('rescue: the fairy sits in a frozen cage; breaking the ice frees her and wins', () => {
+    const g = new Game({ ...getLevel(30), seed: 8 });
+    expect(g.boss?.kind).toBe('rescue');
+    const fi = g.board.star.findIndex((v) => v === 2);
+    expect(fi).toBeGreaterThanOrEqual(0);
+    expect(g.board.ice[fi]).toBe(2);
+    const pos = { r: Math.floor(fi / g.board.cols), c: fi % g.board.cols };
+    const all: GameEvent[] = [];
+    for (let k = 0; k < 2; k++) all.push(...g.useHammer(pos));
+    expect(all.some((e) => e.kind === 'boss' && e.act === 'free')).toBe(true);
+    expect(g.status).toBe('won');
+  });
+
+  it('rescue: the boss reinforces the cage over time', () => {
+    const g = new Game({ ...getLevel(30), seed: 8 });
+    const fi = g.board.star.findIndex((v) => v === 2);
+    const start = g.board.ice[fi];
+    let reinforced = false;
+    for (let k = 0; k < 12 && g.status === 'playing' && !reinforced; k++) {
+      const ev = g.play(...findHint(g.board)!);
+      if (ev.some((e) => e.kind === 'boss' && e.act === 'attack' && e.reason === 'reinforce')) reinforced = true;
+    }
+    expect(reinforced).toBe(true);
+    const now = g.board.star.findIndex((v) => v === 2);
+    if (now >= 0) expect(g.board.ice[now]).toBeGreaterThanOrEqual(Math.min(start, g.boss!.cageMax) - 1);
   });
 });
 

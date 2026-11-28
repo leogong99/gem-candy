@@ -75,3 +75,39 @@ export function bombBadge(left: number): Badge {
     },
   };
 }
+
+/** 被冰牢笼住的闪糖精灵:粉色光球 + 翅膀 + 笑脸。 */
+export function fairyBadge(): Badge {
+  const { sprite } = mk((g) => {
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(64 + sx * 38, 46, 22, 34, sx * 0.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.beginPath();
+    g.arc(64, 70, 36, 0, Math.PI * 2);
+    g.fillStyle = '#ff8fc8';
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+    g.fillStyle = '#5b2a86';
+    g.beginPath();
+    g.arc(52, 66, 5, 0, Math.PI * 2);
+    g.arc(76, 66, 5, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(64, 78, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+    g.lineWidth = 5;
+    g.strokeStyle = '#5b2a86';
+    g.stroke();
+    g.fillStyle = '#ffd34d';
+    g.beginPath();
+    g.arc(64, 30, 8, 0, Math.PI * 2);
+    g.fill();
+  });
+  sprite.scale.setScalar(0.78);
+  sprite.position.set(0, 0, 0.5);
+  return { sprite, set() {} };
+}

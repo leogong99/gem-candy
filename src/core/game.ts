@@ -1,4 +1,5 @@
 import { createBoard, finale, hammerCell, hasMoves, playMove, resolve, shuffleBoard } from './board';
+import { bossHpFor, type BossSpec, type BossState } from './boss';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
@@ -12,7 +13,8 @@ export type Goal =
   | { kind: 'ice'; target: number } // 打碎冰封球
   | { kind: 'monster'; target: number } // 击败怪物
   | { kind: 'rock'; target: number } // 敲碎石块
-  | { kind: 'bomb'; target: number }; // 拆除炸弹
+  | { kind: 'bomb'; target: number } // 拆除炸弹
+  | { kind: 'boss'; target: number }; // 击败 / 喂饱 / 救出:打赢 Boss
 
 export interface LevelConfig {
   id: number;
@@ -32,6 +34,8 @@ export interface LevelConfig {
   rocks?: number;
   /** 怪物:血量 hp,每 every 步发作一次 */
   monster?: { hp: number; every: number; boss?: boolean };
+  /** 章末 Boss(站在棋盘外面的场景里) */
+  boss?: BossSpec;
 }
 
 /** 得分和目标进度。游戏内和界面各用一份:界面那份跟着动画一个事件一个事件累加。 */
@@ -63,6 +67,13 @@ export class Tally {
       this.goals.forEach((g, i) => {
         if (g.kind === 'monster') this.progress[i] += 1;
       });
+    } else if (e.kind === 'boss') {
+      if (e.act === 'defeat') {
+        this.score += 500;
+        this.goals.forEach((g, i) => {
+          if (g.kind === 'boss') this.progress[i] += 1;
+        });
+      }
     } else if (e.kind === 'blast') {
       this.score += e.points;
       this.goals.forEach((g, i) => {
@@ -100,6 +111,8 @@ export class Game {
   status: 'playing' | 'won' | 'lost' = 'playing';
   /** 怪物;没有怪物的关为 null,被击败后 hp 为 0 */
   monster: Monster | null = null;
+  /** 章末 Boss;不是 Boss 关为 null */
+  boss: BossState | null = null;
   private exploded = false;
 
   constructor(readonly config: LevelConfig) {
@@ -114,6 +127,7 @@ export class Game {
       const { hp, every, boss } = config.monster;
       this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every, radius: boss ? 2 : 1, boss };
     }
+    if (config.boss) this.initBoss(config.boss);
     this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g.kind === 'rock' ? { ...g, target: this.rockCount() } : g.kind === 'bomb' ? { ...g, target: this.bombCount() } : g));
     this.tally = new Tally(this.goals);
     this.movesLeft = config.limit.kind === 'moves' ? config.limit.value : Infinity;
@@ -153,6 +167,116 @@ export class Game {
     const b = this.board;
     const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
     for (let k = 0; k < count && pool.length; k++) b[layer][pool.splice(randInt(this.rng, pool.length), 1)[0]] = value;
+  }
+
+  private initBoss(spec: BossSpec) {
+    const b = this.board;
+    const hp = spec.hp ?? bossHpFor(spec.chapter);
+    const s: BossState = {
+      kind: spec.kind,
+      chapter: spec.chapter,
+      hp: spec.kind === 'battle' ? hp : 0,
+      maxHp: spec.kind === 'battle' ? hp : 0,
+      every: spec.every,
+      countdown: spec.every,
+      rage: false,
+      round: 0,
+      rounds: spec.rounds ?? 3,
+      color: randInt(this.rng, this.config.types),
+      need: spec.need ?? 9 + spec.chapter,
+      got: 0,
+      cage: spec.cage ?? 2,
+      cageMax: (spec.cage ?? 2) + 1,
+      defeated: false,
+    };
+    if (spec.kind === 'rescue') {
+      // 精灵关在棋盘中间偏上的一个球里,外面裹着几层冰
+      const mid = b.cells.map((v, i) => ({ v, i })).filter(({ v, i }) => v >= 0 && b.ice[i] === 0 && Math.abs(Math.floor(i / b.cols) - b.rows / 2) <= b.rows / 4);
+      const pick = mid[randInt(this.rng, mid.length)];
+      b.star[pick.i] = 2;
+      b.ice[pick.i] = s.cage;
+    }
+    this.boss = s;
+  }
+
+  /** 冻住 n 个普通球(Boss 的攻击),返回冻住的格子。 */
+  private freezeRandom(n: number, layers: number): { pos: Pos; layers: number }[] {
+    const b = this.board;
+    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
+    const out: { pos: Pos; layers: number }[] = [];
+    for (let k = 0; k < n && pool.length; k++) {
+      const i = pool.splice(randInt(this.rng, pool.length), 1)[0];
+      b.ice[i] = layers;
+      out.push({ pos: { r: Math.floor(i / b.cols), c: i % b.cols }, layers });
+    }
+    return out;
+  }
+
+  /** 玩家每走一步之后 Boss 的回合:倒计时,到点出招。 */
+  private bossTurn(bs: BossState): GameEvent[] {
+    bs.countdown--;
+    if (bs.countdown > 0) return [{ kind: 'boss', act: 'tick', left: bs.countdown }];
+    bs.countdown = bs.every;
+    const b = this.board;
+    if (bs.kind === 'battle') {
+      const cells = this.freezeRandom(bs.rage ? 5 : 3, bs.rage ? 2 : 1);
+      return [{ kind: 'boss', act: 'attack', cells, reason: 'timer' }];
+    }
+    if (bs.kind === 'feed') {
+      // 没在限期内喂够,大王发脾气,冻住几个球
+      return [{ kind: 'boss', act: 'attack', cells: this.freezeRandom(2, 1), reason: 'angry' }];
+    }
+    const fi = b.star.findIndex((s) => s === 2);
+    if (fi >= 0 && b.ice[fi] < bs.cageMax) {
+      b.ice[fi]++;
+      bs.cage = b.ice[fi];
+      return [{ kind: 'boss', act: 'attack', cells: [{ pos: { r: Math.floor(fi / b.cols), c: fi % b.cols }, layers: b.ice[fi] }], reason: 'reinforce' }];
+    }
+    return [{ kind: 'boss', act: 'attack', cells: this.freezeRandom(2, 1), reason: 'timer' }];
+  }
+
+  /** 这一轮消除对 Boss 的影响:打伤(battle)或喂食(feed)。 */
+  private bossReact(e: Extract<GameEvent, { kind: 'match' | 'blast' }>): GameEvent[] {
+    const bs = this.boss;
+    if (!bs || bs.defeated) return [];
+    const out: GameEvent[] = [];
+    if (bs.kind === 'battle') {
+      const damage = Math.ceil(e.cells.length * (1 + 0.25 * (e.combo - 1)));
+      if (damage <= 0) return out;
+      bs.hp = Math.max(0, bs.hp - damage);
+      out.push({ kind: 'boss', act: 'hit', damage, left: bs.hp, max: bs.maxHp });
+      if (bs.hp <= 0) {
+        bs.defeated = true;
+        out.push({ kind: 'boss', act: 'defeat' });
+      } else if (!bs.rage && bs.hp <= bs.maxHp / 2) {
+        bs.rage = true;
+        bs.every = Math.max(2, bs.every - 1);
+        bs.countdown = Math.min(bs.countdown, bs.every);
+        out.push({ kind: 'boss', act: 'rage' });
+      }
+    } else if (bs.kind === 'feed') {
+      const count = e.kind === 'match' ? (e.type === bs.color ? e.cells.length : 0) : e.types.filter((t) => t === bs.color).length;
+      if (count <= 0) return out;
+      bs.got += count;
+      const color = bs.color;
+      const roundDone = bs.got >= bs.need;
+      let nextColor: number | undefined;
+      const round = bs.round;
+      if (roundDone) {
+        bs.round++;
+        if (bs.round >= bs.rounds) {
+          bs.defeated = true;
+        } else {
+          nextColor = (color + 1 + randInt(this.rng, this.config.types - 1)) % this.config.types;
+          bs.color = nextColor;
+          bs.got = 0;
+          bs.countdown = bs.every;
+        }
+      }
+      out.push({ kind: 'boss', act: 'feed', count, got: roundDone ? bs.need : bs.got, need: bs.need, color, round, rounds: bs.rounds, roundDone, nextColor });
+      if (bs.defeated) out.push({ kind: 'boss', act: 'defeat' });
+    }
+    return out;
   }
 
   bombCount() {
@@ -209,6 +333,8 @@ export class Game {
         events.push(...this.settle(seg));
       }
     }
+    // Boss:每走一步它也行动
+    if (this.boss && !this.boss.defeated && !this.tally.complete()) events.push(...this.bossTurn(this.boss));
     // 炸弹:每走一步倒计时减 1,减到 0 就爆炸
     const ticks: { pos: Pos; left: number }[] = [];
     this.board.fuse.forEach((f, i) => {
@@ -264,6 +390,11 @@ export class Game {
         if (bonus.moves) this.movesLeft += bonus.moves;
         if (bonus.seconds) this.timeLeft += bonus.seconds;
         out.push({ kind: 'bonus', reason: 'star', ...bonus });
+      }
+      if ((e.kind === 'match' || e.kind === 'blast') && this.boss) out.push(...this.bossReact(e));
+      if (e.kind === 'boss' && e.act === 'free' && this.boss && !this.boss.defeated) {
+        this.boss.defeated = true;
+        out.push({ kind: 'boss', act: 'defeat' });
       }
       if ((e.kind === 'match' || e.kind === 'blast') && m && m.hp > 0 && e.cells.some((p) => inArea(m.pos, p, m.radius))) hitThisStep = true;
     }
