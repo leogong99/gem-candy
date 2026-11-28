@@ -142,16 +142,35 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   return ok;
 }
 
+/** 一步棋值多少:两个条纹球互换(十字)最好,彩色球次之,碰到特殊球再次之,其余按普通走法。 */
+function hintScore(b: Board, p: Pos, q: Pos): number {
+  const sp = b.specials[idx(b, p.r, p.c)];
+  const sq = b.specials[idx(b, q.r, q.c)];
+  if (isStripe(sp) && isStripe(sq)) return 100;
+  if (sp === Special.Rainbow || sq === Special.Rainbow) return 80;
+  if (sp !== 0 || sq !== 0) return 40;
+  return 1;
+}
+
+/** 提示:找一步可走的棋,优先推荐大招(条纹球十字、彩色球),其次是碰到特殊球的走法。 */
 export function findHint(b: Board): [Pos, Pos] | null {
+  let best: [Pos, Pos] | null = null;
+  let bestScore = 0;
   for (let r = 0; r < b.rows; r++) {
     for (let c = 0; c < b.cols; c++) {
       const p = { r, c };
       for (const q of [{ r, c: c + 1 }, { r: r + 1, c }]) {
-        if (q.r < b.rows && q.c < b.cols && isValidSwap(b, p, q)) return [p, q];
+        if (q.r < b.rows && q.c < b.cols && isValidSwap(b, p, q)) {
+          const sc = hintScore(b, p, q);
+          if (sc > bestScore) {
+            bestScore = sc;
+            best = [p, q];
+          }
+        }
       }
     }
   }
-  return null;
+  return best;
 }
 
 export const hasMoves = (b: Board) => findHint(b) !== null;

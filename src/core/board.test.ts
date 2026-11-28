@@ -361,3 +361,20 @@ describe('two stripe balls swapped', () => {
     for (let r = 0; r < 8; r++) expect(cleared.has(`${r},4`)).toBe(true);
   });
 });
+
+describe('findHint prefers big moves', () => {
+  it('recommends swapping two stripe balls over an ordinary move', () => {
+    const b = createBoard(createRng(3), 8, 8, 6);
+    b.specials[5 * 8 + 5] = Special.StripeRow;
+    b.specials[5 * 8 + 6] = Special.StripeCol;
+    const h = findHint(b)!;
+    expect(h.map((p) => `${p.r},${p.c}`).sort()).toEqual(['5,5', '5,6']);
+  });
+  it('recommends the rainbow ball when there is one', () => {
+    const b = createBoard(createRng(4), 8, 8, 6);
+    b.cells[2 * 8 + 2] = RAINBOW_TYPE;
+    b.specials[2 * 8 + 2] = Special.Rainbow;
+    const h = findHint(b)!;
+    expect(h.some((p) => p.r === 2 && p.c === 2)).toBe(true);
+  });
+});
