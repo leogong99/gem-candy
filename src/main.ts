@@ -3,7 +3,7 @@ import { sfx, unlockAudio } from './audio/sfx';
 import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
-import { debugUnlock, loadStars, loadUnlocked, recordWin } from './progress';
+import { debugUnlock, loadBest, loadStars, loadUnlocked, recordScore, recordWin } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -114,9 +114,11 @@ function showIntro() {
 function showResult(won: boolean, stars: number) {
   const next = won ? levelNo + 1 : levelNo;
   if (won) recordWin(levelNo, stars);
+  const rec = recordScore(levelNo, game.tally.score);
   showCard(`<h2>${won ? '过关啦!' : won === false && game.config.limit.kind === 'time' ? '时间到了' : '步数用完了'}</h2>
     ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : '<div class="sub">再来一次吧</div>'}
-    <div class="sub">得分 ${game.tally.score}</div>
+    <div class="sub">得分 <b>${game.tally.score}</b></div>
+    <div class="sub best">${rec.isNew ? '🏆 新纪录!' : `最高分 ${rec.best}`}</div>
     <div class="btns">${won ? '' : '<button class="alt" id="skip">跳过本关</button>'}<button id="next">${won ? '下一关' : '重试'}</button></div>
     <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">关卡地图</button></div>`);
   $('toHome').onclick = () => {
@@ -197,6 +199,7 @@ function levelBadge(n: number): string {
 function showPicker() {
   const unlocked = loadUnlocked();
   const stars = loadStars();
+  const best = loadBest();
   const count = unlocked + 7; // 多画几关灰色的,看得到前面还有路
   const map = $('map');
   const inner = $('mapInner');
@@ -273,7 +276,7 @@ function showPicker() {
     const boss = n % 10 === 0;
     const badge = levelBadge(n);
     const bg = cur ? `linear-gradient(135deg,#ff9f1c,#ff4d8d)` : boss ? 'linear-gradient(135deg,#ffd34d,#ff9f1c)' : `linear-gradient(135deg,hsl(${hue} 85% 68%),hsl(${hue + 25} 80% 58%))`;
-    return `<div class="node${locked ? ' locked' : ''}${cur ? ' cur' : ''}${boss ? ' boss' : ''}" data-n="${n}" style="left:${px(i)}px;top:${py(i)}px;background:${bg}">${boss ? '<span class="crown">👑</span>' : ''}${n}${badge ? `<span class="badge">${badge}</span>` : ''}${s ? `<span class="st">${'★'.repeat(s)}</span>` : ''}</div>`;
+    return `<div class="node${locked ? ' locked' : ''}${cur ? ' cur' : ''}${boss ? ' boss' : ''}" data-n="${n}" style="left:${px(i)}px;top:${py(i)}px;background:${bg}">${boss ? '<span class="crown">👑</span>' : ''}${n}${badge ? `<span class="badge">${badge}</span>` : ''}${s ? `<span class="st">${'★'.repeat(s)}</span>` : ''}${best[n] ? `<span class="sc">${best[n]}</span>` : ''}</div>`;
   }).join('');
   inner.style.height = `${H}px`;
   inner.innerHTML = `${bands}${scenery}${clouds}${banners}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
