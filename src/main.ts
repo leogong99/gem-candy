@@ -94,10 +94,11 @@ function showResult(won: boolean, stars: number) {
     ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : '<div class="sub">再来一次吧</div>'}
     <div class="sub">得分 ${game.tally.score}</div>
     <div class="btns">${won ? '' : '<button class="alt" id="skip">跳过本关</button>'}<button id="next">${won ? '下一关' : '重试'}</button></div>
-    <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">主页</button></div>`);
+    <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">关卡地图</button></div>`);
   $('toHome').onclick = () => {
     hideCard();
     showHome();
+    showPicker();
   };
   $('next').onclick = () => {
     levelNo = next;
@@ -149,23 +150,67 @@ function showHome() {
   $('home').classList.remove('hidden');
 }
 
+const ZONES = [210, 330, 280, 30, 160, 260]; // 每 5 关换一种颜色
+const DECOS = ['🍭', '🍩', '🍬', '☁️', '⭐', '🧁', '🍓', '🎈'];
+
+/** 像 Candy Crush 一样的关卡地图:一条弯弯曲曲的路,第 1 关在最下面,往上走。 */
 function showPicker() {
   const unlocked = loadUnlocked();
   const stars = loadStars();
-  $('grid').innerHTML = Array.from({ length: unlocked }, (_, i) => {
-    const n = i + 1;
-    const s = stars[n] ?? 0;
-    return `<div class="lv${n === unlocked ? ' cur' : ''}" data-n="${n}">${n}<div class="st">${s ? '★'.repeat(s) : n === unlocked ? '新' : ''}</div></div>`;
+  const count = unlocked + 7; // 多画几关灰色的,看得到前面还有路
+  const map = $('map');
+  const inner = $('mapInner');
+  $('home').classList.add('hidden');
+  $('pick').classList.remove('hidden');
+  const W = map.clientWidth || window.innerWidth;
+  const gap = 100;
+  const H = count * gap + 160;
+  const amp = Math.min(W * 0.28, 110);
+  const px = (i: number) => W / 2 + Math.sin(i * 0.9) * amp;
+  const py = (i: number) => H - 90 - i * gap;
+  const road = (from: number, to: number) => {
+    let d = `M ${px(from)} ${py(from)}`;
+    for (let i = from + 1; i <= to; i++) {
+      const my = (py(i - 1) + py(i)) / 2;
+      d += ` C ${px(i - 1)} ${my}, ${px(i)} ${my}, ${px(i)} ${py(i)}`;
+    }
+    return d;
+  };
+  const decos = Array.from({ length: Math.ceil(count / 2) }, (_, k) => {
+    const i = k * 2 + 1;
+    const left = k % 2 === 0;
+    const x = left ? Math.max(8, px(i) - amp - 62) : Math.min(W - 48, px(i) + amp + 28);
+    return `<div class="deco" style="left:${x}px;top:${py(i) - 20}px;animation-delay:${(k % 5) * -0.7}s">${DECOS[(k * 3) % DECOS.length]}</div>`;
   }).join('');
-  $('grid').querySelectorAll<HTMLElement>('.lv').forEach((el) => {
+  const nodes = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const hue = ZONES[Math.floor(i / 5) % ZONES.length];
+    const locked = n > unlocked;
+    const cur = n === unlocked;
+    const s = stars[n] ?? 0;
+    const bg = cur ? `linear-gradient(135deg,#ff9f1c,#ff4d8d)` : `linear-gradient(135deg,hsl(${hue} 85% 68%),hsl(${hue + 25} 80% 58%))`;
+    return `<div class="node${locked ? ' locked' : ''}${cur ? ' cur' : ''}" data-n="${n}" style="left:${px(i)}px;top:${py(i)}px;background:${bg}">${n}${s ? `<span class="st">${'★'.repeat(s)}</span>` : ''}</div>`;
+  }).join('');
+  inner.style.height = `${H}px`;
+  inner.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <path d="${road(0, count - 1)}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="26" stroke-linecap="round"/>
+      <path d="${road(0, unlocked - 1)}" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+      <path d="${road(0, unlocked - 1)}" fill="none" stroke="#ffc94d" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 16"/>
+    </svg>${decos}${nodes}<div class="hero" style="left:${px(unlocked - 1)}px;top:${py(unlocked - 1)}px">💎</div>`;
+  inner.querySelectorAll<HTMLElement>('.node').forEach((el) => {
     el.onclick = () => {
       unlockAudio();
+      if (el.classList.contains('locked')) {
+        el.classList.remove('shake');
+        void el.offsetWidth;
+        el.classList.add('shake');
+        sfx.invalid();
+        return;
+      }
       startLevel(Number(el.dataset.n));
     };
   });
-  $('pick').classList.remove('hidden');
-  const cur = $('grid').lastElementChild;
-  cur?.scrollIntoView({ block: 'nearest' });
+  map.scrollTop = Math.max(0, py(unlocked - 1) - map.clientHeight * 0.6);
 }
 
 $('homeContinue').onclick = () => {
@@ -173,7 +218,7 @@ $('homeContinue').onclick = () => {
   startLevel(loadUnlocked());
 };
 $('homePick').onclick = showPicker;
-$('pickBack').onclick = () => $('pick').classList.add('hidden');
+$('pickBack').onclick = showHome;
 $('homeBtn').onclick = showHome;
 
 function debugSpecials() {
