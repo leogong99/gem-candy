@@ -26,17 +26,20 @@
     #combo.pop { animation: pop .9s ease-out; }
     @keyframes pop { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1); } }
 
-    #home { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; }
-    #home.hidden { display: none; }
-    #home h1 { margin: 0; font-size: 56px; letter-spacing: 4px; color: #fff; text-shadow: 0 3px 0 #7c5cff, 0 6px 0 #5b8cff, 0 12px 24px rgba(80,70,160,.4); animation: bob 2.6s ease-in-out infinite; }
-    #home .en { margin-top: -6px; font-weight: 800; letter-spacing: 6px; color: #7c5cff; opacity: .8; font-size: 14px; }
+
+
+
+
     @keyframes bob { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
-    #home .menu { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; width: min(78vw, 320px); }
-    #home .big { font-size: 22px; padding: 18px 0; }
-    #home .stat { text-align: center; font-weight: 800; color: var(--ink); opacity: .7; }
+
+
+
     #pick { position: fixed; inset: 0; z-index: 16; background: linear-gradient(180deg, rgba(186,228,255,.72), rgba(224,212,255,.78) 50%, rgba(255,208,234,.82)); display: flex; flex-direction: column; }
     #pick.hidden { display: none; }
     #mapTop { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
+    #mapTop { justify-content: center; }
+    #mapTop .logo { font-size: 28px; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 0 #7c5cff, 0 4px 0 #5b8cff, 0 8px 14px rgba(80,70,160,.35); }
+    #mapPlay { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); flex: none; padding: 14px 36px; font-size: 20px; border-radius: 999px; z-index: 5; }
     #mapTop span { font-weight: 900; font-size: 20px; color: var(--ink); }
     #mapTop button { flex: none; padding: 8px 16px; font-size: 15px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 3px 10px rgba(80,70,160,.18); }
     #map { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; -webkit-overflow-scrolling: touch; }
@@ -56,8 +59,11 @@
     .hero { position: absolute; margin: -78px 0 0 -18px; font-size: 38px; z-index: 4; pointer-events: none; animation: hop 1s ease-in-out infinite; filter: drop-shadow(0 4px 4px rgba(60,50,120,.3)); }
     @keyframes hop { 50% { transform: translateY(-10px); } }
     .deco { position: absolute; font-size: 34px; opacity: .85; pointer-events: none; animation: bob 4s ease-in-out infinite; }
+
+
     #homeBtn { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; flex: none; padding: 8px 20px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.8); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
     #homeBtn.hidden { display: none; }
+    @keyframes bob { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
     #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(60,50,120,.28); backdrop-filter: blur(3px); z-index: 20; }
     #overlay.hidden { display: none; }
     .card { width: min(86vw, 360px); padding: 22px 20px 20px; text-align: center; background: rgba(255,255,255,.92); border-radius: 22px; box-shadow: 0 12px 40px rgba(60,50,120,.3); animation: card .35s cubic-bezier(.2,1.4,.4,1); }
@@ -83,17 +89,8 @@
   </div>
   <div id="combo"></div>
   <div id="app"></div>
-  <div id="home" class="hidden">
-    <h1>宝石糖果</h1>
-    <div class="en">GEM CANDY</div>
-    <div class="menu">
-      <button class="big" id="homeContinue">继续游戏</button>
-      <button class="alt" id="homePick">选择关卡</button>
-      <div class="stat" id="homeStat"></div>
-    </div>
-  </div>
-  <div id="pick" class="hidden"><div id="mapTop"><button id="pickBack">‹ 返回</button><span>关卡地图</span><span style="width:70px"></span></div><div id="map"><div id="mapInner"></div></div></div>
-  <button id="homeBtn" class="hidden">☰ 主页</button>
+  <div id="pick" class="hidden"><div id="mapTop"><span class="logo">宝石糖果</span></div><div id="map"><div id="mapInner"></div></div><button id="mapPlay">▶ 开始</button></div>
+  <button id="homeBtn" class="hidden">☰ 地图</button>
   <div id="overlay" class="hidden"><div class="card" id="card"></div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

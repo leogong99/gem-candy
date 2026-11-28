@@ -98,7 +98,6 @@ function showResult(won: boolean, stars: number) {
   $('toHome').onclick = () => {
     hideCard();
     showHome();
-    showPicker();
   };
   $('next').onclick = () => {
     levelNo = next;
@@ -111,9 +110,7 @@ function showResult(won: boolean, stars: number) {
 // ---- 关卡流程 ----
 function startLevel(n: number) {
   levelNo = n;
-  $('home').classList.add('hidden');
   $('pick').classList.add('hidden');
-  document.body.classList.remove('home');
   $('hud').style.display = '';
   $('combo').style.display = '';
   $('homeBtn').classList.remove('hidden');
@@ -132,7 +129,7 @@ function startLevel(n: number) {
   } else showIntro();
 }
 
-// ---- 主页 ----
+// ---- 关卡地图(就是开始页面) ----
 function showHome() {
   started = false;
   busy = false;
@@ -142,12 +139,7 @@ function showHome() {
   $('hud').style.display = 'none';
   $('combo').style.display = 'none';
   $('homeBtn').classList.add('hidden');
-  $('pick').classList.add('hidden');
-  const unlocked = loadUnlocked();
-  const total = Object.values(loadStars()).reduce((a, b) => a + b, 0);
-  $('homeContinue').textContent = unlocked === 1 ? '开始游戏' : `继续 · 第 ${unlocked} 关`;
-  $('homeStat').textContent = unlocked === 1 ? '' : `已通关 ${unlocked - 1} 关 · ★ ${total}`;
-  $('home').classList.remove('hidden');
+  showPicker();
 }
 
 const ZONES = [210, 330, 280, 30, 160, 260]; // 每 5 关换一种颜色
@@ -160,7 +152,6 @@ function showPicker() {
   const count = unlocked + 7; // 多画几关灰色的,看得到前面还有路
   const map = $('map');
   const inner = $('mapInner');
-  $('home').classList.add('hidden');
   $('pick').classList.remove('hidden');
   const W = map.clientWidth || window.innerWidth;
   const gap = 100;
@@ -213,12 +204,10 @@ function showPicker() {
   map.scrollTop = Math.max(0, py(unlocked - 1) - map.clientHeight * 0.6);
 }
 
-$('homeContinue').onclick = () => {
+$('mapPlay').onclick = () => {
   unlockAudio();
   startLevel(loadUnlocked());
 };
-$('homePick').onclick = showPicker;
-$('pickBack').onclick = showHome;
 $('homeBtn').onclick = showHome;
 
 function debugSpecials() {
@@ -361,7 +350,4 @@ if (auto) {
 }
 
 if (params.has('level') || auto) startLevel(levelNo);
-else {
-  showHome();
-  if (params.has('pick')) showPicker();
-}
+else showHome();
