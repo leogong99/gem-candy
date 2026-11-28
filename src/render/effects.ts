@@ -23,7 +23,7 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
   const vel: THREE.Vector3[] = [];
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
-    const sp = (1.2 + Math.random() * 2.2) * power;
+    const sp = (2 + Math.random() * 3.4) * power;
     vel.push(new THREE.Vector3(Math.cos(a) * sp, Math.sin(a) * sp + 0.8, (Math.random() - 0.3) * sp));
     pos.set([at.x, at.y, at.z + 0.2], i * 3);
   }
@@ -31,7 +31,7 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
     color,
-    size: 0.26,
+    size: 0.5,
     map: getSprite(),
     transparent: true,
     depthWrite: false,
@@ -42,8 +42,8 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
   parent.add(pts);
   let last = 0;
   tweens
-    .add(650, (t) => {
-      const dt = (t - last) * 0.65;
+    .add(900, (t) => {
+      const dt = (t - last) * 0.9;
       last = t;
       for (let i = 0; i < count; i++) {
         vel[i].y -= 6 * dt;
@@ -53,7 +53,7 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
       }
       geo.attributes.position.needsUpdate = true;
       mat.opacity = 1 - t;
-      mat.size = 0.26 * (1 - t * 0.6);
+      mat.size = 0.5 * (1 - t * 0.5);
     })
     .then(() => {
       parent.remove(pts);
@@ -95,4 +95,22 @@ export function floatText(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vect
       tex.dispose();
       sp.material.dispose();
     });
+}
+
+/** 扩散的冲击波圆环。 */
+export function ring(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3, color: number, radius = 1.6) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), mat);
+  m.position.set(at.x, at.y, at.z + 0.3);
+  parent.add(m);
+  void tweens.add(520, (t) => {
+    const s = 0.2 + radius * (1 - (1 - t) * (1 - t));
+    m.scale.set(s, s, 1);
+    mat.opacity = 0.9 * (1 - t);
+    if (t >= 1) {
+      parent.remove(m);
+      m.geometry.dispose();
+      mat.dispose();
+    }
+  });
 }
