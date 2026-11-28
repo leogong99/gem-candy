@@ -24,7 +24,7 @@ export function columnSpan(b: Board, c: number): { top: number; bottom: number }
 /** 创建棋盘:开局没有现成的三连,且至少有一步可走。mask 为 false 的格子是洞(异形棋盘)。 */
 export function createBoard(rng: Rng, rows: number, cols: number, types: number, mask?: boolean[]): Board {
   for (;;) {
-    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0), ice: new Array(rows * cols).fill(0) };
+    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0), ice: new Array(rows * cols).fill(0), star: new Array(rows * cols).fill(0), fuse: new Array(rows * cols).fill(0) };
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (mask && !mask[r * cols + c]) {
@@ -122,6 +122,8 @@ function swapCells(b: Board, x: Pos, y: Pos) {
   [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
   [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
   [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
+  [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
+  [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
 }
 
 /** 能不能这样换:相邻,且(涉及彩色球,或换完能成三连)。条纹球和普通球一样,必须连成三个才能消。不改动棋盘。 */
@@ -166,6 +168,8 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
       [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
       [b.specials[i], b.specials[j]] = [b.specials[j], b.specials[i]];
       [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
+      [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
+      [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
     }
     if (findMatches(b).length === 0 && hasMoves(b)) return;
   }
@@ -174,6 +178,8 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   b.cells = fresh.cells;
   b.specials = fresh.specials;
   b.ice = fresh.ice;
+  b.star = fresh.star;
+  b.fuse = fresh.fuse;
 }
 
 /** 下落并补充。特殊球跟着下落;每列只在自己的可玩区间内下落,新球从棋盘上方掉进来。 */
@@ -191,9 +197,13 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
         b.cells[idx(b, write, c)] = v;
         b.specials[idx(b, write, c)] = b.specials[idx(b, r, c)];
         b.ice[idx(b, write, c)] = b.ice[idx(b, r, c)];
+        b.star[idx(b, write, c)] = b.star[idx(b, r, c)];
+        b.fuse[idx(b, write, c)] = b.fuse[idx(b, r, c)];
         b.cells[idx(b, r, c)] = EMPTY;
         b.specials[idx(b, r, c)] = 0;
         b.ice[idx(b, r, c)] = 0;
+        b.star[idx(b, r, c)] = 0;
+        b.fuse[idx(b, r, c)] = 0;
         moves.push({ from: { r, c }, to: { r: write, c } });
       }
       write--;
@@ -204,6 +214,8 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       b.cells[idx(b, r, c)] = t;
       b.specials[idx(b, r, c)] = 0;
       b.ice[idx(b, r, c)] = 0;
+      b.star[idx(b, r, c)] = 0;
+      b.fuse[idx(b, r, c)] = 0;
       // 从整个棋盘上沿之外掉下来
       spawns.push({ pos: { r, c }, type: t, drop: n + span.top });
     }
@@ -387,7 +399,15 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       for (const i of broken) b.cells[i] = EMPTY;
       events.push({ kind: 'rock-break', cells: [...broken].map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })) });
     }
+    // 奖励宝石、炸弹:被消掉就收取/拆除
+    const gotStar = [...cleared].filter((i) => b.star[i] > 0);
+    const gotBomb = [...cleared].filter((i) => b.fuse[i] > 0);
+    const posOf = (i: number) => ({ r: Math.floor(i / b.cols), c: i % b.cols });
+    if (gotStar.length) events.push({ kind: 'star-collect', cells: gotStar.map(posOf) });
+    if (gotBomb.length) events.push({ kind: 'bomb-defuse', cells: gotBomb.map(posOf) });
     for (const i of cleared) {
+      b.star[i] = 0;
+      b.fuse[i] = 0;
       b.cells[i] = EMPTY;
       b.specials[i] = 0;
       b.ice[i] = 0;

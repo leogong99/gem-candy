@@ -30,6 +30,10 @@ export interface Board {
   specials: number[];
   /** 与 cells 一一对应,冰层数:0 没有冰;>0 被冰封,不能被交换,每被消到一次掉一层,冰耗尽那次才消掉 */
   ice: number[];
+  /** 与 cells 一一对应,1 表示这是奖励宝石:被消掉时奖励步数/时间 */
+  star: number[];
+  /** 与 cells 一一对应,炸弹倒计时:0 没有炸弹;>0 还剩几步,走完一步减 1,减到 0 就爆炸输掉;把它消掉就拆除 */
+  fuse: number[];
 }
 
 export interface FallMove {
@@ -84,7 +88,11 @@ export type GameEvent =
   | { kind: 'monster-tick'; left: number } // 怪物倒计时(还剩几步发作)
   | { kind: 'monster-hit'; pos: Pos; left: number } // 怪物被打到,剩余血量
   | { kind: 'rock-break'; cells: Pos[] }
-  | { kind: 'bonus'; reason: 'chain'; moves?: number; seconds?: number }
+  | { kind: 'star-collect'; cells: Pos[] }
+  | { kind: 'bomb-defuse'; cells: Pos[] }
+  | { kind: 'bomb-tick'; bombs: { pos: Pos; left: number }[] }
+  | { kind: 'bomb-explode'; pos: Pos }
+  | { kind: 'bonus'; reason: 'chain' | 'star'; moves?: number; seconds?: number }
   | { kind: 'monster-defeat'; pos: Pos; bonus: { moves?: number; seconds?: number } }
   | { kind: 'monster-act'; from: Pos; to: Pos; changed: { pos: Pos; type: number }[] } // 怪物发作:搞乱周围的球,然后跳走
   | { kind: 'level-end'; result: 'won' | 'lost'; stars: number };

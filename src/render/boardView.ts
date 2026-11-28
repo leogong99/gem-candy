@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EMPTY, HOLE, ROCK, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
+import { Backdrop } from './backdrop';
+import { bombBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
 import { burst } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
@@ -29,6 +31,7 @@ export class BoardView {
   private iceLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
   private rainbowGeo = createRainbowGeometry();
   private rainbowMat = createRainbowMaterial();
+  private backdrop = new Backdrop();
   private meshes: (THREE.Mesh | null)[] = [];
   private rows = 0;
   private cols = 0;
@@ -49,6 +52,7 @@ export class BoardView {
     key.position.set(-4, 8, 10);
     this.scene.add(key, new THREE.HemisphereLight(0xdff3ff, 0xf3d9ff, 0.25));
     this.scene.add(this.root);
+    if (!new URLSearchParams(location.search).has('nobg')) this.scene.add(this.backdrop.group);
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -74,7 +78,7 @@ export class BoardView {
 
   private idx = (r: number, c: number) => r * this.cols + c;
 
-  private makeGem(type: number, special: number = Special.None, ice = 0): THREE.Mesh {
+  private makeGem(type: number, special: number = Special.None, ice = 0, star = 0, fuse = 0): THREE.Mesh {
     const m =
       type === ROCK
         ? new THREE.Mesh(this.rockGeo, this.rockMat)
@@ -89,6 +93,12 @@ export class BoardView {
       shell.add(new THREE.LineSegments(this.ice.edges, this.iceLine));
       m.add(shell);
       m.userData.shell = shell;
+    }
+    if (star > 0) m.add(starBadge().sprite);
+    if (fuse > 0) {
+      const bb = bombBadge(fuse);
+      m.add(bb.sprite);
+      m.userData.bomb = bb;
     }
     if (special === Special.StripeRow) m.add(createStripeBars(false));
     if (special === Special.StripeCol) m.add(createStripeBars(true));
@@ -113,7 +123,7 @@ export class BoardView {
     this.meshes.forEach((m) => m?.removeFromParent());
     this.meshes = board.cells.map((t, i) => {
       if (t === EMPTY || t === HOLE) return null;
-      const m = this.makeGem(t, board.specials[i], board.ice[i]);
+      const m = this.makeGem(t, board.specials[i], board.ice[i], board.star[i], board.fuse[i]);
       m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
       return m;
     });
@@ -127,6 +137,7 @@ export class BoardView {
   update(dtMs: number, timeMs: number) {
     this.tweens.update(dtMs);
     this.monsterView?.update(timeMs);
+    this.backdrop.update(timeMs);
     for (const m of this.meshes) {
       if (!m) continue;
       if (m.userData.special === Special.Rainbow) {
@@ -205,6 +216,32 @@ export class BoardView {
         fire(e);
       } else if (e.kind === 'spawn') {
         await this.animSpawn(e.items);
+        i++;
+      } else if (e.kind === 'star-collect' || e.kind === 'bomb-defuse') {
+        fire(e);
+        const color = e.kind === 'star-collect' ? 0xffd34d : 0x6bff9e;
+        for (const p of e.cells) burst(this.root, this.tweens, this.cellPos(p.r, p.c), color, 20, 1.5);
+        await this.tweens.add(220, () => {});
+        i++;
+      } else if (e.kind === 'bomb-tick') {
+        fire(e);
+        await Promise.all(
+          e.bombs.map(async (b) => {
+            const m = this.meshes[this.idx(b.pos.r, b.pos.c)];
+            const bb = m?.userData.bomb as Badge | undefined;
+            if (!m || !bb) return;
+            bb.set(b.left);
+            await this.tweens.add(260, (t) => bb.sprite.scale.setScalar(0.5 + Math.sin(t * Math.PI) * (b.left <= 2 ? 0.3 : 0.12)));
+            bb.sprite.scale.setScalar(0.5);
+          }),
+        );
+        i++;
+      } else if (e.kind === 'bomb-explode') {
+        fire(e);
+        const at = this.cellPos(e.pos.r, e.pos.c);
+        for (let k = 0; k < 5; k++) burst(this.root, this.tweens, at, [0xff3b6b, 0xffa94d, 0xffd34d, 0xffffff, 0x6b6a8f][k], 26, 2.2);
+        this.shake(0.5);
+        await this.tweens.add(700, () => {});
         i++;
       } else if (e.kind === 'rock-break') {
         fire(e);
@@ -580,6 +617,7 @@ export class BoardView {
     this.camera.position.set(0, -dist * 0.12, dist);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();
+    this.backdrop.layout(this.camera);
   }
 
   render() {

@@ -350,3 +350,34 @@ describe('rocks', () => {
     expect(broke).toBeGreaterThan(0);
   });
 });
+
+describe('stars and bombs', () => {
+  it('level 16 has two bombs and a bomb goal; level 5 has stars', () => {
+    const g = new Game(getLevel(16));
+    expect(g.bombCount()).toBe(2);
+    expect(g.goals[0]).toMatchObject({ kind: 'bomb', target: 2 });
+    expect(new Game(getLevel(5)).board.star.filter((x) => x > 0).length).toBeGreaterThan(0);
+  });
+  it('collecting a star gives a move; a bomb that runs out loses the level', () => {
+    let sawStar = false;
+    for (let seed = 1; seed < 300 && !sawStar; seed++) {
+      const g = new Game({ ...getLevel(5), seed, stars: 12, goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 50 } });
+      const mv = findHint(g.board);
+      if (!mv) continue;
+      const before = g.movesLeft;
+      const ev = g.play(mv[0], mv[1]);
+      if (ev.some((e) => e.kind === 'star-collect')) {
+        sawStar = true;
+        expect(ev.some((e) => e.kind === 'bonus' && e.reason === 'star')).toBe(true);
+        expect(g.movesLeft).toBeGreaterThanOrEqual(before);
+      }
+    }
+    expect(sawStar).toBe(true);
+    const g = new Game({ ...getLevel(5), stars: 0, goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 50 }, bombs: { count: 1, fuse: 1 } });
+    // 把炸弹移到一个不会被消到的位置不容易,直接走一步:除非拆掉,否则必然爆炸
+    const mv = findHint(g.board)!;
+    const ev = g.play(mv[0], mv[1]);
+    const defused = ev.some((e) => e.kind === 'bomb-defuse');
+    expect(defused || g.status === 'lost').toBe(true);
+  });
+});

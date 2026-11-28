@@ -53,6 +53,10 @@ export function getLevel(n: number): LevelConfig {
   // 石块关:12、24、36… 要敲碎石块(代替冰);10、16、22… 的得分+消色关里放几块石头当障碍
   const rockGoal = n >= 12 && n % 12 === 0;
   const rocks = rockGoal ? Math.min(10, 4 + Math.floor(n / 6)) : n >= 10 && kind === 4 && n % 2 === 0 ? 4 : undefined;
+  // 炸弹关:16、22、28… 有炸弹(16、28… 两颗,22、34… 一颗),要在倒计时走完前拆掉
+  const bombCount = n >= 16 && n % 6 === 4 ? (n % 12 === 4 ? 2 : 1) : 0;
+  const bombs = bombCount ? { count: bombCount, fuse: bombCount === 2 ? 8 : 9 } : undefined;
+  const stars = n >= 4 ? 2 + Math.floor(n / 15) : undefined;
   const hasIceGoal = !rockGoal && n >= 3 && (kind === 3 || kind === 0);
   const ice = hasIceGoal ? iceFor(n) : n >= 8 && n % 2 === 0 ? { count: 3, layers: 2 } : undefined; // 非冰关偶尔也有冰当障碍
 
@@ -97,5 +101,6 @@ export function getLevel(n: number): LevelConfig {
     default:
       goals = rockGoal ? [{ kind: 'rock', target: rocks ?? 0 }, scoreGoal()] : n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
   }
-  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, rocks, monster };
+  if (bombCount) goals = [{ kind: 'bomb', target: bombCount }, ...goals];
+  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, rocks, stars, bombs, monster };
 }

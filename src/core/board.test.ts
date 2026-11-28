@@ -10,6 +10,8 @@ const make = (rows: string[]): Board => ({
   cells: rows.join('').split('').map((ch) => (ch === '.' ? EMPTY : Number(ch))),
   specials: new Array(rows.length * rows[0].length).fill(0),
   ice: new Array(rows.length * rows[0].length).fill(0),
+  star: new Array(rows.length * rows[0].length).fill(0),
+  fuse: new Array(rows.length * rows[0].length).fill(0),
 });
 
 describe('rng', () => {

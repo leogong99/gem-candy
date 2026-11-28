@@ -11,7 +11,8 @@ export type Goal =
   | { kind: 'make'; target: number } // 合成特殊球(条纹球、彩色球)
   | { kind: 'ice'; target: number } // 打碎冰封球
   | { kind: 'monster'; target: number } // 击败怪物
-  | { kind: 'rock'; target: number }; // 敲碎石块
+  | { kind: 'rock'; target: number } // 敲碎石块
+  | { kind: 'bomb'; target: number }; // 拆除炸弹
 
 export interface LevelConfig {
   id: number;
@@ -23,6 +24,10 @@ export interface LevelConfig {
   goals: Goal[];
   /** 开局随机冰封若干球:count 个,每个 layers 层(最低比 layers 少一层) */
   ice?: { count: number; layers: number };
+  /** 开局随机放若干奖励宝石 */
+  stars?: number;
+  /** 开局随机放若干炸弹,每个 fuse 步后爆炸 */
+  bombs?: { count: number; fuse: number };
   /** 开局随机放若干石块 */
   rocks?: number;
   /** 怪物:血量 hp,每 every 步发作一次 */
@@ -43,6 +48,11 @@ export class Tally {
         if (g.kind === 'clear' && g.type === e.type) this.progress[i] += e.cells.length;
         if (g.kind === 'make' && e.create) this.progress[i] += 1;
         if (g.kind === 'ice') this.progress[i] += e.thawed?.length ?? 0;
+      });
+    } else if (e.kind === 'bomb-defuse') {
+      this.score += e.cells.length * 50;
+      this.goals.forEach((g, i) => {
+        if (g.kind === 'bomb') this.progress[i] += e.cells.length;
       });
     } else if (e.kind === 'rock-break') {
       this.score += e.cells.length * 20;
@@ -90,6 +100,7 @@ export class Game {
   status: 'playing' | 'won' | 'lost' = 'playing';
   /** 怪物;没有怪物的关为 null,被击败后 hp 为 0 */
   monster: Monster | null = null;
+  private exploded = false;
 
   constructor(readonly config: LevelConfig) {
     this.rng = createRng(config.seed);
@@ -97,11 +108,13 @@ export class Game {
     this.board = createBoard(this.rng, rows, cols, config.types, shapeMask(config.shape));
     if (config.ice) this.freeze(config.ice.count, config.ice.layers);
     if (config.rocks) this.placeRocks(config.rocks);
+    if (config.stars) this.tagRandom('star', config.stars, 1);
+    if (config.bombs) this.tagRandom('fuse', config.bombs.count, config.bombs.fuse);
     if (config.monster) {
       const { hp, every } = config.monster;
       this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every };
     }
-    this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g.kind === 'rock' ? { ...g, target: this.rockCount() } : g));
+    this.goals = config.goals.map((g) => (g.kind === 'ice' ? { ...g, target: this.frozenCount() } : g.kind === 'rock' ? { ...g, target: this.rockCount() } : g.kind === 'bomb' ? { ...g, target: this.bombCount() } : g));
     this.tally = new Tally(this.goals);
     this.movesLeft = config.limit.kind === 'moves' ? config.limit.value : Infinity;
     this.timeLeft = config.limit.kind === 'time' ? config.limit.value : Infinity;
@@ -125,7 +138,7 @@ export class Game {
   private placeRocks(count: number) {
     const b = this.board;
     for (let n = count; n > 0; n--) {
-      const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 ? i : -1)).filter((i) => i >= 0);
+      const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
       const pick: number[] = [];
       for (let k = 0; k < n && pool.length; k++) pick.push(pool.splice(randInt(this.rng, pool.length), 1)[0]);
       const old = pick.map((i) => b.cells[i]);
@@ -133,6 +146,17 @@ export class Game {
       if (hasMoves(b)) return;
       pick.forEach((i, k) => (b.cells[i] = old[k]));
     }
+  }
+
+  /** 在普通球(没冰、没特殊、没被标记)上随机放 count 个标记。 */
+  private tagRandom(layer: 'star' | 'fuse', count: number, value: number) {
+    const b = this.board;
+    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
+    for (let k = 0; k < count && pool.length; k++) b[layer][pool.splice(randInt(this.rng, pool.length), 1)[0]] = value;
+  }
+
+  bombCount() {
+    return this.board.fuse.filter((x) => x > 0).length;
   }
 
   /** 棋盘上现在有多少个石块。 */
@@ -170,6 +194,20 @@ export class Game {
         events.push(...this.settle(seg));
       }
     }
+    // 炸弹:每走一步倒计时减 1,减到 0 就爆炸
+    const ticks: { pos: Pos; left: number }[] = [];
+    this.board.fuse.forEach((f, i) => {
+      if (f <= 0) return;
+      this.board.fuse[i] = f - 1;
+      ticks.push({ pos: { r: Math.floor(i / this.board.cols), c: i % this.board.cols }, left: f - 1 });
+    });
+    if (ticks.length && !this.tally.complete()) {
+      const boom = ticks.find((t) => t.left === 0);
+      if (boom) {
+        this.exploded = true;
+        events.push({ kind: 'bomb-explode', pos: boom.pos });
+      } else events.push({ kind: 'bomb-tick', bombs: ticks });
+    }
     // 连锁奖励:一步里连锁到第 4 层以上,奖励 +1 步(步数关)或 +4 秒(限时关)
     const chain = Math.max(0, ...events.map((e) => (e.kind === 'match' || e.kind === 'blast' ? e.combo : 0)));
     if (chain >= CHAIN_BONUS_AT && this.status === 'playing') {
@@ -205,6 +243,13 @@ export class Game {
         }
       }
       out.push(e);
+      if (e.kind === 'star-collect') {
+        const n = e.cells.length;
+        const bonus = this.config.limit.kind === 'moves' ? { moves: n } : { seconds: 3 * n };
+        if (bonus.moves) this.movesLeft += bonus.moves;
+        if (bonus.seconds) this.timeLeft += bonus.seconds;
+        out.push({ kind: 'bonus', reason: 'star', ...bonus });
+      }
       if ((e.kind === 'match' || e.kind === 'blast') && m && m.hp > 0 && e.cells.some((p) => inArea(m.pos, p))) hitThisStep = true;
     }
     out.forEach((e) => this.tally.apply(e));
@@ -225,7 +270,7 @@ export class Game {
     const limit = this.config.limit;
     const left = limit.kind === 'moves' ? this.movesLeft : this.timeLeft;
     if (this.tally.complete()) this.status = 'won';
-    else if (left <= 0) this.status = 'lost';
+    else if (left <= 0 || this.exploded) this.status = 'lost';
     if (this.status === 'playing') return;
     const ratio = this.status === 'won' ? left / limit.value : 0;
     const stars = this.status === 'won' ? 1 + (ratio >= 0.2 ? 1 : 0) + (ratio >= 0.4 ? 1 : 0) : 0;

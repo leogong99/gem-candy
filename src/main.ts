@@ -45,6 +45,7 @@ function goalHtml(g: Goal, v: number, done: boolean) {
   if (g.kind === 'clear') label = `<span class="dot" style="background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>消除 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'make') label = `合成特殊球 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'ice') label = `❄ 打碎冰球 ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'bomb') label = `💣 拆除炸弹 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'rock') label = `🪨 敲碎石块 ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'monster') label = `👾 击败怪物 ${Math.min(v, g.target)}/${g.target}`;
   return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
@@ -75,6 +76,7 @@ function goalLine(g: Goal) {
   if (g.kind === 'score') return `得分达到 ${g.target}`;
   if (g.kind === 'clear') return `消除 ${g.target} 个<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>宝石`;
   if (g.kind === 'ice') return `❄ 打碎 ${g.target} 个冰封的球(要消好几次)`;
+  if (g.kind === 'bomb') return `💣 拆除 ${g.target} 颗炸弹:在倒计时走完前把它消掉`;
   if (g.kind === 'rock') return `🪨 敲碎 ${g.target} 块石头:在石头旁边消球`;
   if (g.kind === 'monster') return '👾 击败怪物:在它脚下的红色范围里消球,把血打光';
   return `合成 ${g.target} 个特殊球`;
@@ -148,7 +150,7 @@ function debugSpecials() {
 function onEvent(e: GameEvent) {
   shown.apply(e);
   if (e.kind === 'match' || e.kind === 'blast') showCombo(e.combo);
-  if (e.kind === 'bonus') toast(`连锁奖励!${e.moves ? ` +${e.moves} 步` : ` +${e.seconds} 秒`}`);
+  if (e.kind === 'bonus') toast(`${e.reason === 'star' ? '奖励宝石' : '连锁奖励'}!${e.moves ? ` +${e.moves} 步` : ` +${e.seconds} 秒`}`);
   if (e.kind === 'monster-act') toast('怪物发飙了!');
   if (e.kind === 'monster-defeat') toast(`击败怪物!${e.bonus.moves ? ` +${e.bonus.moves} 步` : ` +${e.bonus.seconds} 秒`}`);
   if (e.kind === 'level-end') {

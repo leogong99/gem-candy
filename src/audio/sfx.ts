@@ -103,6 +103,24 @@ export const sfx = {
     tone(48, 0.8, 'sine', 0.2, 35);
     tone(180, 0.35, 'square', 0.05, 90, 0.1);
   },
+  starGet: () => {
+    [988, 1319, 1568].forEach((f, i) => tone(f, 0.18, 'triangle', 0.1, undefined, i * 0.06));
+  },
+  defuse: () => {
+    tone(600, 0.1, 'square', 0.07);
+    tone(900, 0.16, 'triangle', 0.1, undefined, 0.09);
+  },
+  bombTick: (left: number) => {
+    if (left <= 2) {
+      tone(880, 0.07, 'square', 0.08);
+      tone(880, 0.07, 'square', 0.08, undefined, 0.11);
+    } else tone(520, 0.05, 'square', 0.05);
+  },
+  boom: () => {
+    tone(70, 0.9, 'sawtooth', 0.22, 28);
+    tone(200, 0.5, 'square', 0.12, 40);
+    tone(40, 1, 'sine', 0.25, 25);
+  },
   rockBreak: () => {
     tone(160, 0.14, 'square', 0.12, 60);
     tone(90, 0.2, 'sawtooth', 0.1, 40, 0.03);

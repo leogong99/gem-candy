@@ -48,6 +48,19 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
       buzz(120);
     }
   },
+  'star-collect': () => {
+    sfx.starGet();
+    buzz(25);
+  },
+  'bomb-defuse': () => {
+    sfx.defuse();
+    buzz([20, 20, 40]);
+  },
+  'bomb-tick': (e) => sfx.bombTick(Math.min(...e.bombs.map((b) => b.left))),
+  'bomb-explode': () => {
+    sfx.boom();
+    buzz([120, 50, 200]);
+  },
   'rock-break': () => {
     sfx.rockBreak();
     buzz(30);
