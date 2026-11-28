@@ -72,6 +72,8 @@
     .chest { position: absolute; font-size: 34px; z-index: 2; animation: hop 2.2s ease-in-out infinite; filter: drop-shadow(0 3px 3px rgba(60,50,120,.3)); }
     .cloud { position: absolute; left: 0; opacity: .8; pointer-events: none; animation: drift 24s linear infinite alternate; }
     @keyframes drift { from { transform: translateX(-30px); } to { transform: translateX(60px); } }
+    #langBtn { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); border: 0; border-radius: 14px; padding: 6px 12px; font-size: 14px; font-weight: 800; color: #5b4bd6; background: rgba(255,255,255,.85); box-shadow: 0 2px 6px rgba(80,60,160,.2); cursor: pointer; }
+    #mapTop { position: relative; }
     .deco3 { position: absolute; pointer-events: none; animation: bob 6s ease-in-out infinite; }
     .deco { position: absolute; font-size: 34px; opacity: .95; filter: drop-shadow(0 4px 3px rgba(60,50,120,.2)); pointer-events: none; animation: bob 4s ease-in-out infinite; }
 
@@ -96,16 +98,16 @@
 <body>
   <div id="hud">
     <div class="row">
-      <div class="glass stat"><div class="k">关卡</div><div class="v" id="lvl">1</div></div>
+      <div class="glass stat"><div class="k" id="kLevel">关卡</div><div class="v" id="lvl">1</div></div>
       <div class="glass stat" id="limitBox"><div class="k" id="limitK">步数</div><div class="v" id="limit">0</div></div>
-      <div class="glass stat"><div class="k">分数</div><div class="v" id="score">0</div></div>
+      <div class="glass stat"><div class="k" id="kScore">分数</div><div class="v" id="score">0</div></div>
     </div>
     <div id="goals"></div>
   </div>
   <div id="combo"></div>
   <div id="flash"></div>
   <div id="app"></div>
-  <div id="pick" class="hidden"><div id="mapTop"><span class="logo">闪糖物语</span></div><div id="map"><div id="mapInner"></div></div><button id="mapPlay">▶ 开始</button></div>
+  <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="langBtn">EN</button></div><div id="map"><div id="mapInner"></div></div><button id="mapPlay">▶ 开始</button></div>
   <button id="homeBtn" class="hidden">☰ 地图</button>
   <div id="overlay" class="hidden"><div class="card" id="card"></div></div>
   <script type="module" src="/src/main.ts"></script>

@@ -1,8 +1,9 @@
-import { findHint, Game, getLevel, RAINBOW_TYPE, SHAPE_LABEL, Special, Tally, type GameEvent, type Goal, type Pos } from './core';
+import { findHint, Game, getLevel, RAINBOW_TYPE, Special, Tally, type GameEvent, type Goal, type Pos } from './core';
 import { sfx, unlockAudio } from './audio/sfx';
 import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
+import { lang, setLang, t, type Key } from './i18n';
 import { debugUnlock, loadBest, loadStars, loadUnlocked, recordScore, recordWin } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -27,13 +28,13 @@ const fmtTime = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.c
 function goalHtml(g: Goal, v: number, done: boolean) {
   const pct = Math.min(100, (v / g.target) * 100);
   let label = '';
-  if (g.kind === 'score') label = `得分 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'clear') label = `<span class="dot" style="background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>消除 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'make') label = `合成特殊球 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'ice') label = `❄ 打碎冰球 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'bomb') label = `💣 拆除炸弹 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'rock') label = `🪨 敲碎石块 ${Math.min(v, g.target)}/${g.target}`;
-  if (g.kind === 'monster') label = `👾 击败怪物 ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'score') label = `${t('goal.score')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'clear') label = `<span class="dot" style="background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>${t('goal.clear')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'make') label = `${t('goal.make')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'ice') label = `❄ ${t('goal.ice')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'bomb') label = `💣 ${t('goal.bomb')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'rock') label = `🪨 ${t('goal.rock')} ${Math.min(v, g.target)}/${g.target}`;
+  if (g.kind === 'monster') label = `👾 ${t('goal.monster')} ${Math.min(v, g.target)}/${g.target}`;
   return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
 }
 
@@ -42,7 +43,7 @@ function renderHud() {
   $('score').textContent = String(shown.score);
   $('goals').innerHTML = game.goals.map((g, i) => goalHtml(g, shown.value(i), shown.done(i))).join('');
   const timed = game.config.limit.kind === 'time';
-  $('limitK').textContent = timed ? '时间' : '步数';
+  $('limitK').textContent = timed ? t('hud.time') : t('hud.moves');
   $('limit').textContent = timed ? fmtTime(game.timeLeft) : String(game.movesLeft);
   const low = timed ? game.timeLeft <= 10 : game.movesLeft <= 3;
   $('limitBox').classList.toggle('warn', low && game.status === 'playing');
@@ -62,20 +63,20 @@ function showPraise(e: Extract<GameEvent, { kind: 'match' | 'blast' }>) {
   const size = e.cells.length + (e.frozen?.length ?? 0);
   let rank = 0;
   let big = '';
-  if (e.combo >= 5) [rank, big] = [6, '太神啦!'];
-  else if (e.combo === 4) [rank, big] = [5, '超赞!'];
-  else if (e.combo === 3) [rank, big] = [4, '好厉害!'];
-  else if (e.kind === 'blast' && size >= 8) [rank, big] = [4, '大爆破!'];
-  else if (size >= 6) [rank, big] = [3, '完美!'];
-  else if (size >= 5) [rank, big] = [2, '很棒!'];
-  else if (size >= 4 || e.combo === 2) [rank, big] = [1, size >= 4 ? '不错!' : `连击 ×2`];
+  if (e.combo >= 5) [rank, big] = [6, t('praise.6')];
+  else if (e.combo === 4) [rank, big] = [5, t('praise.5')];
+  else if (e.combo === 3) [rank, big] = [4, t('praise.4')];
+  else if (e.kind === 'blast' && size >= 8) [rank, big] = [4, t('praise.blast')];
+  else if (size >= 6) [rank, big] = [3, t('praise.3')];
+  else if (size >= 5) [rank, big] = [2, t('praise.2')];
+  else if (size >= 4 || e.combo === 2) [rank, big] = [1, size >= 4 ? t('praise.1') : t('combo', { n: 2 })];
   if (!rank) return;
   const now = performance.now();
   if (now - praiseAt < 700 && rank < praiseRank) return; // 同一时刻只留最高档
   praiseRank = rank;
   praiseAt = now;
   const el = $('combo');
-  el.innerHTML = `<div class="big">${big}</div><div class="sub">${e.combo >= 2 ? `连击 ×${e.combo}  ` : ''}+${e.points}</div>`;
+  el.innerHTML = `<div class="big">${big}</div><div class="sub">${e.combo >= 2 ? `${t('combo', { n: e.combo })}  ` : ''}+${e.points}</div>`;
   el.classList.remove('pop');
   void el.offsetWidth;
   el.classList.add('pop');
@@ -83,13 +84,13 @@ function showPraise(e: Extract<GameEvent, { kind: 'match' | 'blast' }>) {
 
 // ---- 卡片 ----
 function goalLine(g: Goal) {
-  if (g.kind === 'score') return `得分达到 ${g.target}`;
-  if (g.kind === 'clear') return `消除 ${g.target} 个<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>宝石`;
-  if (g.kind === 'ice') return `❄ 打碎 ${g.target} 个冰封的球(要消好几次)`;
-  if (g.kind === 'bomb') return `💣 拆除 ${g.target} 颗炸弹:在倒计时走完前把它消掉`;
-  if (g.kind === 'rock') return `🪨 敲碎 ${g.target} 块石头:在石头旁边消球`;
-  if (g.kind === 'monster') return '👾 击败怪物:在它脚下的红色范围里消球,把血打光';
-  return `合成 ${g.target} 个特殊球`;
+  if (g.kind === 'score') return t('line.score', { n: g.target });
+  if (g.kind === 'clear') return t('line.clear', { n: g.target, dot: `<span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 4px;background:#${GEM_COLORS[g.type].toString(16).padStart(6, '0')}"></span>` });
+  if (g.kind === 'ice') return t('line.ice', { n: g.target });
+  if (g.kind === 'bomb') return t('line.bomb', { n: g.target });
+  if (g.kind === 'rock') return t('line.rock', { n: g.target });
+  if (g.kind === 'monster') return t('line.monster');
+  return t('line.make', { n: g.target });
 }
 
 function showCard(html: string) {
@@ -100,10 +101,10 @@ const hideCard = () => $('overlay').classList.add('hidden');
 
 function showIntro() {
   const c = game.config;
-  const limit = c.limit.kind === 'moves' ? `${c.limit.value} 步内` : `${c.limit.value} 秒内(限时)`;
-  showCard(`<h2>第 ${c.id} 关</h2><div class="sub">${SHAPE_LABEL[c.shape]}棋盘 · ${c.types} 种宝石</div>
-    <ul><li>${limit}完成:</li>${game.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
-    <div class="btns"><button id="go">开始</button></div>`);
+  const limit = t(c.limit.kind === 'moves' ? 'intro.moves' : 'intro.time', { n: c.limit.value });
+  showCard(`<h2>${t('intro.level', { n: c.id })}</h2><div class="sub">${t('intro.board', { shape: t(`shape.${c.shape}` as Key), types: c.types })}</div>
+    <ul><li>${limit}</li>${game.goals.map((g) => `<li>${goalLine(g)}</li>`).join('')}</ul>
+    <div class="btns"><button id="go">${t('start')}</button></div>`);
   $('go').onclick = () => {
     unlockAudio();
     hideCard();
@@ -115,12 +116,12 @@ function showResult(won: boolean, stars: number) {
   const next = won ? levelNo + 1 : levelNo;
   if (won) recordWin(levelNo, stars);
   const rec = recordScore(levelNo, game.tally.score);
-  showCard(`<h2>${won ? '过关啦!' : won === false && game.config.limit.kind === 'time' ? '时间到了' : '步数用完了'}</h2>
-    ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : '<div class="sub">再来一次吧</div>'}
-    <div class="sub">得分 <b>${game.tally.score}</b></div>
-    <div class="sub best">${rec.isNew ? '🏆 新纪录!' : `最高分 ${rec.best}`}</div>
-    <div class="btns">${won ? '' : '<button class="alt" id="skip">跳过本关</button>'}<button id="next">${won ? '下一关' : '重试'}</button></div>
-    <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">关卡地图</button></div>`);
+  showCard(`<h2>${won ? t('win') : game.config.limit.kind === 'time' ? t('lose.time') : t('lose.moves')}</h2>
+    ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : `<div class="sub">${t('retryHint')}</div>`}
+    <div class="sub">${t('score')} <b>${game.tally.score}</b></div>
+    <div class="sub best">${rec.isNew ? t('record') : t('best', { n: rec.best })}</div>
+    <div class="btns">${won ? '' : `<button class="alt" id="skip">${t('skip')}</button>`}<button id="next">${won ? t('next') : t('retry')}</button></div>
+    <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">${t('toMap')}</button></div>`);
   $('toHome').onclick = () => {
     hideCard();
     showHome();
@@ -174,12 +175,12 @@ function showHome() {
 const ZONES = [210, 330, 280, 30, 160, 260]; // 每 5 关换一种颜色
 /** 每 10 关一个世界:名字、底色、风景。 */
 const WORLDS = [
-  { name: '糖果草原', a: '#bff5b8', b: '#fff1a8', scenes: ['🌳', '🍄', '🌷', '🦋', '🏡', '🐰', '🌻'] },
-  { name: '果冻森林', a: '#aef0dc', b: '#d3c4ff', scenes: ['🌲', '🍬', '🦊', '🍇', '🌿', '🐸', '🍓'] },
-  { name: '冰淇淋雪山', a: '#cfeeff', b: '#ffffff', scenes: ['⛄', '🍦', '❄️', '🐧', '🏔️', '🧊', '🎿'] },
-  { name: '巧克力火山', a: '#ffd2ae', b: '#ffb3a0', scenes: ['🌋', '🍫', '🔥', '🍪', '🦖', '🍩', '🏜️'] },
-  { name: '彩虹云端', a: '#ffd0ee', b: '#c3d4ff', scenes: ['🌈', '☁️', '🦄', '🎈', '⭐', '🎠', '🪁'] },
-  { name: '星空乐园', a: '#c4b9ff', b: '#8cabff', scenes: ['🌙', '⭐', '🪐', '🚀', '✨', '🛸', '🔭'] },
+  { name: 0, a: '#bff5b8', b: '#fff1a8', scenes: ['🌳', '🍄', '🌷', '🦋', '🏡', '🐰', '🌻'] },
+  { name: 1, a: '#aef0dc', b: '#d3c4ff', scenes: ['🌲', '🍬', '🦊', '🍇', '🌿', '🐸', '🍓'] },
+  { name: 2, a: '#cfeeff', b: '#ffffff', scenes: ['⛄', '🍦', '❄️', '🐧', '🏔️', '🧊', '🎿'] },
+  { name: 3, a: '#ffd2ae', b: '#ffb3a0', scenes: ['🌋', '🍫', '🔥', '🍪', '🦖', '🍩', '🏜️'] },
+  { name: 4, a: '#ffd0ee', b: '#c3d4ff', scenes: ['🌈', '☁️', '🦄', '🎈', '⭐', '🎠', '🪁'] },
+  { name: 5, a: '#c4b9ff', b: '#8cabff', scenes: ['🌙', '⭐', '🪐', '🚀', '✨', '🛸', '🔭'] },
 ];
 const hash = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -230,7 +231,7 @@ function showPicker() {
   // 世界横幅
   const banners = Array.from({ length: worldCount }, (_, w) => {
     const wd = WORLDS[w % WORLDS.length];
-    return `<div class="banner" style="top:${w === 0 ? py(0) + 56 : py(w * 10) + gap / 2 + 4}px">第 ${w + 1} 章 · ${wd.name}</div>`;
+    return `<div class="banner" style="top:${w === 0 ? py(0) + 56 : py(w * 10) + gap / 2 + 4}px">${t('chapter', { n: w + 1 })} · ${t(`world.${wd.name}` as Key)}</div>`;
   }).join('');
   // 背景里随机散落的大大小小糖果物件(软糖球、甜甜圈、星星、宝石、棒棒糖、方糖、包装糖),不再只堆在两边
   const shape = (kind: number, hue: number, id: string) => {
@@ -301,6 +302,24 @@ function showPicker() {
   map.scrollTop = Math.max(0, py(unlocked - 1) - map.clientHeight * 0.6);
 }
 
+/** 把静态界面文字(HUD 标题、按钮、网页标题)换成当前语言。 */
+function applyStatic() {
+  document.title = t('title');
+  document.documentElement.lang = lang() === 'zh' ? 'zh-CN' : 'en';
+  const set = (id: string, v: string) => ($(id).textContent = v);
+  set('kLevel', t('hud.level'));
+  set('kScore', t('hud.score'));
+  set('logoText', t('title'));
+  set('mapPlay', t('play'));
+  set('homeBtn', t('map'));
+  set('langBtn', t('langBtn'));
+}
+applyStatic();
+$('langBtn').onclick = () => {
+  setLang(lang() === 'zh' ? 'en' : 'zh');
+  location.reload();
+};
+
 $('mapPlay').onclick = () => {
   unlockAudio();
   startLevel(loadUnlocked());
@@ -323,9 +342,9 @@ function debugSpecials() {
 function onEvent(e: GameEvent) {
   shown.apply(e);
   if (e.kind === 'match' || e.kind === 'blast') showPraise(e);
-  if (e.kind === 'bonus') toast(`${e.reason === 'star' ? '奖励宝石' : '连锁奖励'}!${e.moves ? ` +${e.moves} 步` : ` +${e.seconds} 秒`}`);
-  if (e.kind === 'monster-act') toast('怪物发飙了!');
-  if (e.kind === 'monster-defeat') toast(`击败怪物!${e.bonus.moves ? ` +${e.bonus.moves} 步` : ` +${e.bonus.seconds} 秒`}`);
+  if (e.kind === 'bonus') toast(`${t(e.reason === 'star' ? 'bonus.star' : 'bonus.chain')}!${e.moves ? ` ${t('bonus.moves', { n: e.moves })}` : ` ${t('bonus.secs', { n: e.seconds ?? 0 })}`}`);
+  if (e.kind === 'monster-act') toast(t('monster.act'));
+  if (e.kind === 'monster-defeat') toast(`${t('monster.defeat')}${e.bonus.moves ? ` ${t('bonus.moves', { n: e.bonus.moves })}` : ` ${t('bonus.secs', { n: e.bonus.seconds ?? 0 })}`}`);
   if (e.kind === 'level-end') {
     void (async () => {
       if (e.result === 'won') await view.celebrate();
