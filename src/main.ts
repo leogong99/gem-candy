@@ -55,7 +55,31 @@ function toast(text: string) {
   void el.offsetWidth;
   el.classList.add('pop');
 }
-const showCombo = (n: number) => n >= 2 && toast(`连锁 ×${n}`);
+/** 多消反馈:按"一次消了多少个 / 连锁几层"分级,弹出大字 + 得分。 */
+let praiseRank = 0;
+let praiseAt = 0;
+function showPraise(e: Extract<GameEvent, { kind: 'match' | 'blast' }>) {
+  const size = e.cells.length + (e.frozen?.length ?? 0);
+  let rank = 0;
+  let big = '';
+  if (e.combo >= 5) [rank, big] = [6, '太神啦!'];
+  else if (e.combo === 4) [rank, big] = [5, '超赞!'];
+  else if (e.combo === 3) [rank, big] = [4, '好厉害!'];
+  else if (e.kind === 'blast' && size >= 8) [rank, big] = [4, '大爆破!'];
+  else if (size >= 6) [rank, big] = [3, '完美!'];
+  else if (size >= 5) [rank, big] = [2, '很棒!'];
+  else if (size >= 4 || e.combo === 2) [rank, big] = [1, size >= 4 ? '不错!' : `连击 ×2`];
+  if (!rank) return;
+  const now = performance.now();
+  if (now - praiseAt < 700 && rank < praiseRank) return; // 同一时刻只留最高档
+  praiseRank = rank;
+  praiseAt = now;
+  const el = $('combo');
+  el.innerHTML = `<div class="big">${big}</div><div class="sub">${e.combo >= 2 ? `连击 ×${e.combo}  ` : ''}+${e.points}</div>`;
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+}
 
 // ---- 卡片 ----
 function goalLine(g: Goal) {
@@ -114,7 +138,9 @@ function startLevel(n: number) {
   $('hud').style.display = '';
   $('combo').style.display = '';
   $('homeBtn').classList.remove('hidden');
-  game = new Game(getLevel(n));
+  // 每次开局换一个新种子:同一关再玩、失败重试,棋盘都不一样。?seed=N 可以固定(调试复现用)。
+  const seed = params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0;
+  game = new Game({ ...getLevel(n), seed });
   shown = new Tally(game.goals);
   if (params.has('special')) debugSpecials();
   view.build(game.board);
@@ -282,7 +308,7 @@ function debugSpecials() {
 
 function onEvent(e: GameEvent) {
   shown.apply(e);
-  if (e.kind === 'match' || e.kind === 'blast') showCombo(e.combo);
+  if (e.kind === 'match' || e.kind === 'blast') showPraise(e);
   if (e.kind === 'bonus') toast(`${e.reason === 'star' ? '奖励宝石' : '连锁奖励'}!${e.moves ? ` +${e.moves} 步` : ` +${e.seconds} 秒`}`);
   if (e.kind === 'monster-act') toast('怪物发飙了!');
   if (e.kind === 'monster-defeat') toast(`击败怪物!${e.bonus.moves ? ` +${e.bonus.moves} 步` : ` +${e.bonus.seconds} 秒`}`);

@@ -381,3 +381,15 @@ describe('stars and bombs', () => {
     expect(defused || g.status === 'lost').toBe(true);
   });
 });
+
+describe('replaying a level', () => {
+  it('different seeds give different boards but the same goals and shape', () => {
+    const a = new Game({ ...getLevel(9), seed: 111 });
+    const b = new Game({ ...getLevel(9), seed: 222 });
+    expect(a.board.cells).not.toEqual(b.board.cells);
+    expect(a.config.shape).toBe(b.config.shape);
+    expect(a.goals.map((g) => g.kind)).toEqual(b.goals.map((g) => g.kind));
+    const c = new Game({ ...getLevel(9), seed: 111 });
+    expect(c.board.cells).toEqual(a.board.cells); // 同一个种子仍可复现
+  });
+});

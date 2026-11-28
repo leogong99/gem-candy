@@ -6,7 +6,7 @@ import { feedback } from '../feedback';
 import { Backdrop } from './backdrop';
 import { bombBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
-import { burst } from './effects';
+import { burst, floatText } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
 import { Tweens, ease } from './tween';
 import { inArea, type Monster } from '../core/monster';
@@ -345,28 +345,63 @@ export class BoardView {
       big = Math.max(big, g.cells.length);
       if (g.create) jobs.push(this.animCreate(g.create));
       for (const f of g.frozen ?? []) jobs.push(this.hitIce(f.pos, f.left));
+      // 从中心向外一圈圈炸开(波纹),消得越多越有气势
+      const cr = g.cells.reduce((a, p) => a + p.r, 0) / Math.max(1, g.cells.length);
+      const cc = g.cells.reduce((a, p) => a + p.c, 0) / Math.max(1, g.cells.length);
+      const ripple = g.cells.length >= 4 || g.combo >= 2 ? 38 : 0;
       for (const p of g.cells) {
         const i = this.idx(p.r, p.c);
         const m = this.meshes[i];
         if (!m) continue;
         this.meshes[i] = null;
-        if (m.userData.ice > 0) burst(this.root, this.tweens, m.position, ICE_COLOR, 18, 1.4); // 冰壳碎裂
-        burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 14 + g.cells.length * 2, 0.9 + g.combo * 0.15);
+        const delay = Math.hypot(p.r - cr, p.c - cc) * ripple;
+        const power = 1.1 + g.combo * 0.25 + g.cells.length * 0.08;
         jobs.push(
-          this.tweens
-            .add(280, (t) => {
-              const s = t < 0.35 ? 1 + 0.3 * (t / 0.35) : 1.3 * (1 - ease.inBack((t - 0.35) / 0.65));
+          (async () => {
+            if (delay) await this.tweens.wait(delay);
+            if (m.userData.ice > 0) burst(this.root, this.tweens, m.position, ICE_COLOR, 18, 1.4); // 冰壳碎裂
+            burst(this.root, this.tweens, m.position, GEM_COLORS[g.type], 14 + g.cells.length * 2 + g.combo * 3, power);
+            await this.tweens.add(300, (t) => {
+              const s = t < 0.35 ? 1 + 0.38 * (t / 0.35) : 1.38 * (1 - ease.inBack((t - 0.35) / 0.65));
               m.scale.setScalar(Math.max(0, s));
-              m.rotation.z = t * 1.2;
-            })
-            .then(() => {
-              m.removeFromParent();
-            }),
+              m.rotation.z = t * 1.6;
+            });
+            m.removeFromParent();
+          })(),
         );
       }
+      // 飘起来的得分
+      const at = this.cellPos(cr, cc);
+      const hot = g.combo >= 3 || g.cells.length >= 5;
+      void floatText(this.root, this.tweens, at, `+${g.points}`, hot ? '#ff3b6b' : '#7c5cff', hot ? 1.15 : 0.85);
     }
-    if (batch[0].combo >= 2 || big >= 4) this.shake(0.06 * Math.min(4, batch[0].combo + (big >= 4 ? 1 : 0)));
+    const strong = batch[0].combo + (big >= 5 ? 2 : big >= 4 ? 1 : 0);
+    if (strong >= 2) {
+      this.shake(0.07 * Math.min(5, strong));
+      this.punch(1 + 0.012 * Math.min(6, strong));
+      if (strong >= 3) this.flash(Math.min(0.55, 0.15 * strong));
+    }
     await Promise.all(jobs);
+  }
+
+  /** 画面轻轻一鼓(放大再回弹),大消除时用。 */
+  private punch(scale: number) {
+    void this.tweens.add(260, (t) => {
+      const k = 1 + (scale - 1) * Math.sin(t * Math.PI);
+      this.root.scale.set(k, k, k);
+      if (t >= 1) this.root.scale.set(1, 1, 1);
+    });
+  }
+
+  /** 全屏闪光(白色径向光),盖在画面上。 */
+  private flash(strength: number) {
+    const el = document.getElementById('flash');
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.opacity = String(strength);
+    void el.offsetWidth;
+    el.style.transition = 'opacity .45s ease-out';
+    el.style.opacity = '0';
   }
 
   /** 4/5 连:被保留的那格变成特殊球,弹出来。 */
@@ -385,13 +420,13 @@ export class BoardView {
   private async animBlast(e: Extract<GameEvent, { kind: 'blast' }>) {
     const o = this.cellPos(e.origin.r, e.origin.c);
     const jobs: Promise<void>[] = [];
-    const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, depthWrite: false, depthTest: false });
 
     if (e.special === Special.StripeRow || e.special === Special.StripeCol) {
       const horiz = e.special === Special.StripeRow;
       const len = (horiz ? this.cols : this.rows) + 1;
       const mat = beamMat();
-      const beam = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.42), mat);
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.62), mat);
       beam.position.set(horiz ? 0 : o.x, horiz ? o.y : 0, 0.5);
       if (!horiz) beam.rotation.z = Math.PI / 2;
       this.root.add(beam);
@@ -420,8 +455,8 @@ export class BoardView {
           else v.z = 0.4;
           pts.push(v);
         }
-        const mat = new THREE.LineBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false });
+        const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.07, 6), mat);
         this.root.add(line);
         jobs.push(
           this.tweens

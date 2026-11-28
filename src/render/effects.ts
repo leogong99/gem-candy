@@ -31,11 +31,11 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
     color,
-    size: 0.16,
+    size: 0.26,
     map: getSprite(),
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    depthTest: false,
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
@@ -53,11 +53,46 @@ export function burst(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3,
       }
       geo.attributes.position.needsUpdate = true;
       mat.opacity = 1 - t;
-      mat.size = 0.16 * (1 - t * 0.6);
+      mat.size = 0.26 * (1 - t * 0.6);
     })
     .then(() => {
       parent.remove(pts);
       geo.dispose();
       mat.dispose();
+    });
+}
+
+/** 飘起来的字(得分、"+1 步"之类):从 at 升起并淡出。 */
+export function floatText(parent: THREE.Object3D, tweens: Tweens, at: THREE.Vector3, text: string, color = '#7c5cff', size = 0.9) {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const g = cv.getContext('2d')!;
+  g.font = '900 78px -apple-system, "PingFang SC", system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 16;
+  g.strokeStyle = '#ffffff';
+  g.strokeText(text, 128, 66);
+  g.fillStyle = color;
+  g.fillText(text, 128, 66);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.renderOrder = 20;
+  sp.position.set(at.x, at.y, at.z + 0.8);
+  sp.scale.set(size * 2, size, 1);
+  parent.add(sp);
+  return tweens
+    .add(900, (t) => {
+      sp.position.y = at.y + t * 1.1;
+      const pop = t < 0.15 ? t / 0.15 : 1;
+      sp.scale.set(size * 2 * (0.6 + pop * 0.5), size * (0.6 + pop * 0.5), 1);
+      sp.material.opacity = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+    })
+    .then(() => {
+      parent.remove(sp);
+      tex.dispose();
+      sp.material.dispose();
     });
 }
