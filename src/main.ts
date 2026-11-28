@@ -145,13 +145,14 @@ function startLevel(n: number) {
   game = new Game({ ...getLevel(n), seed });
   shown = new Tally(game.goals);
   if (params.has('special')) debugSpecials();
+  if (params.has('demo')) demoStripe();
   view.build(game.board);
   view.setMonster(game.monster);
   selected = null;
   busy = false;
   started = false;
   renderHud();
-  if (auto) {
+  if (auto || params.has('demo')) {
     started = true;
     hideCard();
   } else showIntro();
@@ -445,5 +446,25 @@ if (auto) {
   setTimeout(loop, 600);
 }
 
-if (params.has('level') || auto) startLevel(levelNo);
+if (params.has('level') || auto || params.has('demo')) startLevel(levelNo);
 else showHome();
+
+// ?demo=row|col:摆好一个条纹球并自动触发,用来看它横着/竖着消一条的效果
+function demoStripe() {
+  const b = game.board;
+  const r = 4;
+  const c = 2;
+  const at = (rr: number, cc: number) => rr * b.cols + cc;
+  b.cells[at(r, c)] = 0;
+  b.cells[at(r, c + 1)] = 0;
+  b.cells[at(r + 1, c + 2)] = 0;
+  b.cells[at(r, c + 2)] = 1;
+  b.cells[at(r - 1, c + 2)] = 2;
+  b.cells[at(r + 2, c + 2)] = 3;
+  b.cells[at(r - 1, c)] = 2;
+  b.cells[at(r + 1, c)] = 3;
+  b.cells[at(r - 1, c + 1)] = 3;
+  b.cells[at(r + 1, c + 1)] = 2;
+  b.specials[at(r, c)] = params.get('demo') === 'col' ? Special.StripeCol : Special.StripeRow;
+  setTimeout(() => void attempt({ r, c: c + 2 }, { r: r + 1, c: c + 2 }), 1500);
+}
