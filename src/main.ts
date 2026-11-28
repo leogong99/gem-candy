@@ -140,6 +140,13 @@ function showResult(won: boolean, stars: number) {
 }
 
 // ---- 关卡流程 ----
+/** 道具栏:宽屏时竖排在左边,窄屏时横排在左下角;棋盘让出对应的位置。 */
+function layoutBar() {
+  const wide = window.innerWidth / window.innerHeight >= 0.9;
+  view.setSideInsets(wide ? 96 : 0, wide ? 0 : 76);
+}
+window.addEventListener('resize', layoutBar);
+
 function startLevel(n: number) {
   levelNo = n;
   $('pick').classList.add('hidden');
@@ -158,6 +165,7 @@ function startLevel(n: number) {
   view.setMonster(game.monster);
   stage.show(game.boss);
   view.setTopInset(game.boss ? stage.height + 8 : 0);
+  layoutBar();
   selected = null;
   busy = false;
   started = false;

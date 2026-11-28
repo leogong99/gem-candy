@@ -795,9 +795,16 @@ export class BoardView {
   }
 
   private topInset = 0;
-  /** 顶部留出 px 像素给 Boss 舞台,棋盘整体下移缩放。 */
+  private leftInset = 0;
+  private bottomInset = 0;
+  /** 顶部留给 Boss 舞台,左/下留给道具栏,棋盘在剩下的区域里居中缩放。 */
   setTopInset(px: number) {
     this.topInset = px;
+    this.resize();
+  }
+  setSideInsets(left: number, bottom: number) {
+    this.leftInset = left;
+    this.bottomInset = bottom;
     this.resize();
   }
 
@@ -809,11 +816,14 @@ export class BoardView {
     const halfW = (this.cols || 8) / 2 + 0.6;
     const halfH = (this.rows || 8) / 2 + 0.6;
     const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const eff = Math.max(0.5, (h - this.topInset) / h);
-    const dist = Math.max(halfH / (t * eff), halfW / (t * this.camera.aspect));
+    const effH = Math.max(0.4, (h - this.topInset - this.bottomInset) / h);
+    const effW = Math.max(0.4, (w - this.leftInset) / w);
+    const dist = Math.max(halfH / (t * effH), halfW / (t * this.camera.aspect * effW));
     this.camera.position.set(0, -dist * 0.12, dist);
     this.camera.lookAt(0, 0, 0);
-    if (this.topInset > 0) this.camera.setViewOffset(w, h, 0, -this.topInset / 2, w, h);
+    const ox = this.leftInset / 2;
+    const oy = (this.topInset - this.bottomInset) / 2;
+    if (ox || oy) this.camera.setViewOffset(w, h, -ox, -oy, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.backdrop.layout(this.camera);
