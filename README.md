@@ -104,3 +104,8 @@ Boss 住在棋盘上方的糖果场景里,三种打法按章节轮换:
 - **守关大王(battle)**:消球就是发射糖弹扣它的血,它每隔几步往棋盘上砸冰块,血少了会发怒;
 - **喂饱馋嘴大王(feed)**:它点名要某种颜色,消对应颜色的球就是喂它,喂满几口过关;
 - **解救糖果精灵(rescue)**:精灵被关在棋盘里的冰牢笼,砸开冰就能救出,Boss 会一层层加固牢笼。
+
+## 在 iPhone 上测试
+1. `npm run build && npx cap sync ios`(会自动 `pod install`,需要装过 CocoaPods)
+2. `npx cap open ios`,在 Xcode 的 Signing & Capabilities 里勾选 Automatically manage signing,Team 选自己的 Apple ID
+3. iPhone 开启开发者模式,数据线连接后 Run;首次需在 设置 → 通用 → VPN 与设备管理 里信任证书
