@@ -95,6 +95,10 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
       buzz([40, 30, 40, 30, 90]);
     }
   },
+  convert: () => {
+    sfx.starGet();
+    buzz([30, 20, 30]);
+  },
   fall: () => sfx.land(),
   spawn: () => {},
   shuffle: () => {

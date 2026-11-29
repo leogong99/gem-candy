@@ -83,6 +83,7 @@ export type GameEvent =
       points: number;
       combo: number;
     }
+  | { kind: 'convert'; origin: Pos; cells: { pos: Pos; special: number }[] } // 彩色球 + 条纹球:同色球变条纹球
   | { kind: 'fall'; moves: FallMove[] }
   | { kind: 'spawn'; items: SpawnItem[] }
   | { kind: 'shuffle'; cells: number[]; specials: number[] }

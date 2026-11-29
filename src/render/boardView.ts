@@ -286,6 +286,10 @@ export class BoardView {
         fire(e);
         await this.animMonsterAct(e);
         i++;
+      } else if (e.kind === 'convert') {
+        fire(e);
+        await this.animConvert(e);
+        i++;
       } else if (e.kind === 'boss') {
         fire(e);
         await this.animBoss(e);
@@ -629,6 +633,26 @@ export class BoardView {
       }),
     );
     await mv.jump(e.to);
+  }
+
+  /** 彩色球把同色球一个个点成条纹球:彩光依次飞过去,球弹一下,长出条纹。 */
+  private async animConvert(e: Extract<GameEvent, { kind: 'convert' }>) {
+    const from = this.cellPos(e.origin.r, e.origin.c);
+    ring(this.root, this.tweens, from, 0xffffff, 2);
+    await Promise.all(
+      e.cells.map(async (c, k) => {
+        await this.tweens.wait(k * 90);
+        const m = this.meshAt(c.pos.r, c.pos.c);
+        if (!m) return;
+        const to = m.position;
+        burst(this.root, this.tweens, to, GEM_COLORS[m.userData.type] ?? 0xffffff, 12, 1.1);
+        ring(this.root, this.tweens, to, 0xffffff, 1.2);
+        m.add(createStripeBars(c.special === Special.StripeCol));
+        m.userData.special = c.special;
+        await this.tweens.add(260, (t) => m.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.35));
+      }),
+    );
+    await this.tweens.wait(150);
   }
 
   /** 给某格罩上(或加厚)冰壳。 */

@@ -362,6 +362,24 @@ describe('two stripe balls swapped', () => {
   });
 });
 
+describe('rainbow + stripe swapped', () => {
+  it('turns every ball of the stripe colour into a stripe, then fires them one by one', () => {
+    const b = createBoard(createRng(3), 8, 8, 6);
+    b.cells[3 * 8 + 3] = RAINBOW_TYPE;
+    b.specials[3 * 8 + 3] = Special.Rainbow;
+    const type = b.cells[3 * 8 + 4];
+    b.specials[3 * 8 + 4] = Special.StripeRow;
+    const same = b.cells.filter((v, i) => v === type && i !== 3 * 8 + 4).length;
+    const ev = playMove(b, { r: 3, c: 3 }, { r: 3, c: 4 }, createRng(9));
+    const conv = ev.find((e) => e.kind === 'convert');
+    expect(conv && conv.kind === 'convert' && conv.cells.length).toBeGreaterThan(0);
+    if (conv && conv.kind === 'convert') expect(conv.cells.length).toBeLessThanOrEqual(same);
+    const stripes = ev.filter((e) => e.kind === 'blast' && (e.special === Special.StripeRow || e.special === Special.StripeCol));
+    expect(stripes.length).toBeGreaterThanOrEqual(1 + (conv && conv.kind === 'convert' ? conv.cells.length : 0));
+    expect(ev.findIndex((e) => e.kind === 'convert')).toBeLessThan(ev.findIndex((e) => e.kind === 'blast'));
+  });
+});
+
 describe('findHint prefers big moves', () => {
   it('recommends swapping two stripe balls over an ordinary move', () => {
     const b = createBoard(createRng(3), 8, 8, 6);

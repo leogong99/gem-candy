@@ -291,7 +291,7 @@ function decideCreate(b: Board, g: MatchGroup, prefer: Pos[]): { pos: Pos; type:
 }
 
 /** 玩家这一换直接触发的特殊球:只有彩色球能靠交换发动,条纹球必须连成三个(换完之后的位置上)。 */
-function forcedActivations(b: Board, x: Pos, y: Pos): Activation[] {
+function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activation[] {
   const sx = b.specials[idx(b, x.r, x.c)];
   const sy = b.specials[idx(b, y.r, y.c)];
   if (sx === Special.Rainbow && sy === Special.Rainbow) return [{ origin: x, special: Special.Rainbow, type: -1 }];
@@ -302,6 +302,28 @@ function forcedActivations(b: Board, x: Pos, y: Pos): Activation[] {
     return [
       { origin: y, special: Special.StripeRow, type: -1 },
       { origin: y, special: Special.StripeCol, type: -1, force: true },
+    ];
+  }
+  // 彩色球 + 条纹球:全盘同色的球先都变成条纹球,再一个一个发动
+  if ((sx === Special.Rainbow && isStripe(sy)) || (sy === Special.Rainbow && isStripe(sx))) {
+    const rb = sx === Special.Rainbow ? x : y;
+    const st = sx === Special.Rainbow ? y : x;
+    const type = getCell(b, st);
+    const changed: { pos: Pos; special: number }[] = [];
+    const stripes: Pos[] = [st];
+    let n = 0;
+    for (let i = 0; i < b.cells.length; i++) {
+      if (b.cells[i] !== type || b.specials[i] !== Special.None || i === idx(b, st.r, st.c)) continue;
+      const sp = n++ % 2 === 0 ? Special.StripeRow : Special.StripeCol;
+      b.specials[i] = sp;
+      const pos = { r: Math.floor(i / b.cols), c: i % b.cols };
+      changed.push({ pos, special: sp });
+      stripes.push(pos);
+    }
+    events.push({ kind: 'convert', origin: rb, cells: changed });
+    return [
+      { origin: rb, special: Special.None, type: -1 },
+      ...stripes.map((pos) => ({ origin: pos, special: b.specials[idx(b, pos.r, pos.c)], type: -1, force: true })),
     ];
   }
   if (sx === Special.Rainbow) return [{ origin: x, special: sx, type: getCell(b, y) }];
@@ -332,7 +354,7 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
   let pending = forced;
   for (;;) {
     const groups = findMatches(b);
-    const queue: Activation[] = swap && first ? forcedActivations(b, swap.x, swap.y) : [...pending];
+    const queue: Activation[] = swap && first ? forcedActivations(b, swap.x, swap.y, events) : [...pending];
     pending = [];
     const prefer = swap && first ? [swap.x, swap.y] : [];
     first = false;
