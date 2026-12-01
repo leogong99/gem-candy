@@ -12,6 +12,7 @@ const make = (rows: string[]): Board => ({
   ice: new Array(rows.length * rows[0].length).fill(0),
   star: new Array(rows.length * rows[0].length).fill(0),
   fuse: new Array(rows.length * rows[0].length).fill(0),
+  rock: new Array(rows.length * rows[0].length).fill(0),
 });
 
 describe('rng', () => {

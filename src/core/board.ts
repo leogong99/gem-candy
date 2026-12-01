@@ -1,10 +1,10 @@
 import { type Rng, randInt } from './rng';
-import { type Board, EMPTY, type FallMove, type GameEvent, HOLE, type Pos, RAINBOW_TYPE, ROCK, Special, type SpawnItem } from './types';
+import { type Board, EMPTY, type FallMove, type GameEvent, HOLE, type Pos, RAINBOW_TYPE, Special, type SpawnItem } from './types';
 
 const idx = (b: Board, r: number, c: number) => r * b.cols + c;
 export const getCell = (b: Board, p: Pos) => b.cells[idx(b, p.r, p.c)];
 /** 这一格上有没有东西(不是空,也不是洞)。 */
-export const isPresent = (v: number) => v !== EMPTY && v !== HOLE && v !== ROCK;
+export const isPresent = (v: number) => v !== EMPTY && v !== HOLE;
 
 /** 每一列的可玩格必须连续(没有"洞下面还有格子"),这样重力和补充才简单。 */
 export function columnSpan(b: Board, c: number): { top: number; bottom: number } | null {
@@ -24,7 +24,7 @@ export function columnSpan(b: Board, c: number): { top: number; bottom: number }
 /** 创建棋盘:开局没有现成的三连,且至少有一步可走。mask 为 false 的格子是洞(异形棋盘)。 */
 export function createBoard(rng: Rng, rows: number, cols: number, types: number, mask?: boolean[]): Board {
   for (;;) {
-    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0), ice: new Array(rows * cols).fill(0), star: new Array(rows * cols).fill(0), fuse: new Array(rows * cols).fill(0) };
+    const b: Board = { rows, cols, types, cells: new Array(rows * cols).fill(EMPTY), specials: new Array(rows * cols).fill(0), ice: new Array(rows * cols).fill(0), star: new Array(rows * cols).fill(0), fuse: new Array(rows * cols).fill(0), rock: new Array(rows * cols).fill(0) };
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (mask && !mask[r * cols + c]) {
@@ -124,6 +124,7 @@ function swapCells(b: Board, x: Pos, y: Pos) {
   [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
   [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
   [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
+  [b.rock[i], b.rock[j]] = [b.rock[j], b.rock[i]];
 }
 
 /** 能不能这样换:相邻,且(涉及彩色球,或换完能成三连)。条纹球和普通球一样,必须连成三个才能消。不改动棋盘。 */
@@ -179,7 +180,7 @@ export const hasMoves = (b: Board) => findHint(b) !== null;
 export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   const slots: number[] = [];
   b.cells.forEach((v, i) => {
-    if (v !== HOLE && v !== ROCK) slots.push(i); // 石块不跟着洗
+    if (v !== HOLE) slots.push(i);
   });
   const swapSlots = (i: number, j: number) => {
     [b.cells[i], b.cells[j]] = [b.cells[j], b.cells[i]];
@@ -187,6 +188,7 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
     [b.ice[i], b.ice[j]] = [b.ice[j], b.ice[i]];
     [b.star[i], b.star[j]] = [b.star[j], b.star[i]];
     [b.fuse[i], b.fuse[j]] = [b.fuse[j], b.fuse[i]];
+    [b.rock[i], b.rock[j]] = [b.rock[j], b.rock[i]];
   };
   for (let tries = 0; tries < 200; tries++) {
     for (let k = slots.length - 1; k > 0; k--) swapSlots(slots[k], slots[randInt(rng, k + 1)]);
@@ -206,6 +208,7 @@ export function shuffleUntilPlayable(b: Board, rng: Rng): void {
   b.ice = fresh.ice;
   b.star = fresh.star;
   b.fuse = fresh.fuse;
+  b.rock = fresh.rock;
 }
 
 /** 下落并补充。特殊球跟着下落;每列只在自己的可玩区间内下落,新球从棋盘上方掉进来。 */
@@ -225,11 +228,13 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
         b.ice[idx(b, write, c)] = b.ice[idx(b, r, c)];
         b.star[idx(b, write, c)] = b.star[idx(b, r, c)];
         b.fuse[idx(b, write, c)] = b.fuse[idx(b, r, c)];
+        b.rock[idx(b, write, c)] = b.rock[idx(b, r, c)];
         b.cells[idx(b, r, c)] = EMPTY;
         b.specials[idx(b, r, c)] = 0;
         b.ice[idx(b, r, c)] = 0;
         b.star[idx(b, r, c)] = 0;
         b.fuse[idx(b, r, c)] = 0;
+        b.rock[idx(b, r, c)] = 0;
         moves.push({ from: { r, c }, to: { r: write, c } });
       }
       write--;
@@ -242,6 +247,7 @@ export function collapse(b: Board, rng: Rng): { moves: FallMove[]; spawns: Spawn
       b.ice[idx(b, r, c)] = 0;
       b.star[idx(b, r, c)] = 0;
       b.fuse[idx(b, r, c)] = 0;
+      b.rock[idx(b, r, c)] = 0;
       // 从整个棋盘上沿之外掉下来
       spawns.push({ pos: { r, c }, type: t, drop: n + span.top });
     }
@@ -475,22 +481,6 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       e.points = e.cells.length * 10 * combo + frozen.length * 5 * combo;
     }
 
-    // 石块:挨着被消掉的球就碎
-    const broken = new Set<number>();
-    for (const i of cleared) {
-      const r = Math.floor(i / b.cols);
-      const c = i % b.cols;
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr < 0 || nc < 0 || nr >= b.rows || nc >= b.cols) continue;
-        if (b.cells[idx(b, nr, nc)] === ROCK) broken.add(idx(b, nr, nc));
-      }
-    }
-    if (broken.size) {
-      for (const i of broken) b.cells[i] = EMPTY;
-      events.push({ kind: 'rock-break', cells: [...broken].map((i) => ({ r: Math.floor(i / b.cols), c: i % b.cols })) });
-    }
     // 奖励宝石、炸弹:被消掉就收取/拆除
     const gotStar = [...cleared].filter((i) => b.star[i] === 1);
     const gotFairy = [...cleared].filter((i) => b.star[i] === 2);
@@ -498,10 +488,13 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     const posOf = (i: number) => ({ r: Math.floor(i / b.cols), c: i % b.cols });
     if (gotStar.length) events.push({ kind: 'star-collect', cells: gotStar.map(posOf) });
     for (const i of gotFairy) events.push({ kind: 'boss', act: 'free', pos: posOf(i) });
+    const gotRock = [...cleared].filter((i) => b.rock[i] > 0);
+    if (gotRock.length) events.push({ kind: 'rock-break', cells: gotRock.map(posOf) });
     if (gotBomb.length) events.push({ kind: 'bomb-defuse', cells: gotBomb.map(posOf) });
     for (const i of cleared) {
       b.star[i] = 0;
       b.fuse[i] = 0;
+      b.rock[i] = 0;
       b.cells[i] = EMPTY;
       b.specials[i] = 0;
       b.ice[i] = 0;
@@ -545,15 +538,6 @@ export function finale(b: Board, rng: Rng): GameEvent[] {
 export function hammerCell(b: Board, rng: Rng, pos: Pos): GameEvent[] {
   const events: GameEvent[] = [];
   const i = idx(b, pos.r, pos.c);
-  if (b.cells[i] === ROCK) {
-    b.cells[i] = EMPTY;
-    events.push({ kind: 'rock-break', cells: [pos] });
-    const { moves, spawns } = collapse(b, rng);
-    if (moves.length) events.push({ kind: 'fall', moves });
-    if (spawns.length) events.push({ kind: 'spawn', items: spawns });
-    resolve(b, rng, events, null);
-    return events;
-  }
   if (!isPresent(b.cells[i])) return events;
   resolve(b, rng, events, null, [{ origin: pos, special: Special.None, type: -1 }]);
   return events;

@@ -36,6 +36,8 @@ export interface Board {
   star: number[];
   /** 与 cells 一一对应,炸弹倒计时:0 没有炸弹;>0 还剩几步,走完一步减 1,减到 0 就爆炸输掉;把它消掉就拆除 */
   fuse: number[];
+  /** 石头球标记:1 = 这颗球是石头造型(颜色照常,跟同色球一起消) */
+  rock: number[];
 }
 
 export interface FallMove {

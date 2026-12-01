@@ -33,6 +33,7 @@ export class MonsterView {
   readonly every: number;
   left: number;
   private gone = false;
+  private tint = new THREE.Color();
   /** 整体大小:Boss 比小怪大一圈 */
   private readonly size: number;
   private setScale(x: number, y: number, z: number) {
@@ -48,6 +49,7 @@ export class MonsterView {
     private cellPos: (r: number, c: number) => THREE.Vector3,
     private areaCells: (p: Pos) => Pos[],
     init: Init,
+    private colorAt: (p: Pos) => number | null = () => null,
   ) {
     this.size = init.boss ? 1.55 : 1;
     this.pos = init.pos;
@@ -56,16 +58,15 @@ export class MonsterView {
     this.every = init.every;
     this.left = init.countdown;
 
-    // 身体做成半透明的"幽灵"：盖在棋子上时仍能看清下面是什么颜色的球
-    this.bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xf3eeff, roughness: 0.2, clearcoat: 0.9, emissive: 0x2a1068, emissiveIntensity: 0.08, transparent: true, opacity: 0.2, depthWrite: false });
+    // 身体和脚下那颗球同色(所以能和同色球一起消),造型是圆滚滚的小怪,不是宝石
+    this.bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xa855f7, roughness: 0.3, clearcoat: 0.9, emissive: 0x000000, emissiveIntensity: 0.1 });
     this.body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 32, 24), this.bodyMat);
     this.body.scale.set(1, 0.92, 0.85);
-    this.body.renderOrder = 3;
     this.group.add(this.body);
-    // 轮廓线：透明的身体也要看得出形状
-    const outline = new THREE.Mesh(new THREE.RingGeometry(0.41, 0.49, 48), new THREE.MeshBasicMaterial({ color: 0x8a63ff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+    // 白色轮廓:和普通宝石区分开
+    const outline = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.5, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
     outline.scale.set(1, 0.92, 1);
-    outline.position.z = 0.36;
+    outline.position.z = 0.38;
     outline.renderOrder = 4;
     this.group.add(outline);
     this.setScale(1, 1, 1);
@@ -151,6 +152,8 @@ export class MonsterView {
   /** 每帧:轻轻起伏;倒计时快到了就抖得更厉害,警戒范围闪烁。 */
   update(timeMs: number) {
     if (this.gone) return;
+    const want = this.colorAt(this.pos);
+    if (want !== null) this.bodyMat.color.lerp(this.tint.setHex(want), 0.25);
     const urgent = this.left <= 1;
     this.group.position.z = 0.6 + Math.sin(timeMs / (urgent ? 140 : 420)) * (urgent ? 0.08 : 0.05);
     this.body.rotation.z = urgent ? Math.sin(timeMs / 60) * 0.06 : 0;
@@ -177,7 +180,7 @@ export class MonsterView {
       this.setScale(1 + k * 0.25, 1 - k * 0.22, 1);
       this.group.rotation.z = Math.sin(t * Math.PI * 4) * 0.18 * (1 - t);
     });
-    this.bodyMat.emissive.setHex(0x2a1068);
+    this.bodyMat.emissive.setHex(0x000000);
     this.bodyMat.emissiveIntensity = base;
     this.setScale(1, 1, 1);
     this.group.rotation.z = 0;

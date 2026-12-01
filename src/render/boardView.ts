@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EMPTY, HOLE, ROCK, Special, type Board, type GameEvent, type Pos } from '../core';
+import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { Backdrop } from './backdrop';
 import { bombBadge, fairyBadge, starBadge, type Badge } from './badge';
@@ -27,7 +27,6 @@ export class BoardView {
   private mats = createGemMaterials();
   private ice = createIceAssets();
   private rockGeo = new THREE.DodecahedronGeometry(0.4, 0);
-  private rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8aa8, roughness: 0.9, flatShading: true });
   private iceLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
   private rainbowGeo = createRainbowGeometry();
   private rainbowMat = createRainbowMaterial();
@@ -86,15 +85,15 @@ export class BoardView {
     this.selected = null;
   }
 
-  private makeGem(type: number, special: number = Special.None, ice = 0, star = 0, fuse = 0): THREE.Mesh {
+  private makeGem(type: number, special: number = Special.None, ice = 0, star = 0, fuse = 0, rock = 0): THREE.Mesh {
     const m =
-      type === ROCK
-        ? new THREE.Mesh(this.rockGeo, this.rockMat)
+      rock > 0 && special === Special.None
+        ? new THREE.Mesh(this.rockGeo, this.mats[type])
         : special === Special.Rainbow
         ? new THREE.Mesh(this.rainbowGeo, this.rainbowMat)
         : new THREE.Mesh(this.geos[type], this.mats[type]);
     m.rotation.set(-0.12, 0.18, 0);
-    m.userData = { type, special, ice, phase: Math.random() * 6 };
+    m.userData = { type, special, ice, rock, phase: Math.random() * 6 };
     if (ice > 0) {
       const shell = new THREE.Mesh(this.ice.geo, this.ice.mats[Math.min(3, ice)]);
       shell.renderOrder = 2;
@@ -125,7 +124,10 @@ export class BoardView {
       for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.playable[this.idx(r, c)] && inArea(p, { r, c }, m.radius)) out.push({ r, c });
       return out;
     };
-    this.monsterView = new MonsterView(this.root, this.tweens, (r, c) => this.cellPos(r, c), area, m);
+    this.monsterView = new MonsterView(this.root, this.tweens, (r, c) => this.cellPos(r, c), area, m, (p) => {
+      const t = this.meshes[this.idx(p.r, p.c)]?.userData.type;
+      return typeof t === 'number' && t >= 0 ? GEM_COLORS[t] : null;
+    });
   }
 
   /** 按棋盘内容整体重摆(开局、洗牌用)。 */
@@ -133,7 +135,7 @@ export class BoardView {
     this.meshes.forEach((m) => m?.removeFromParent());
     this.meshes = board.cells.map((t, i) => {
       if (t === EMPTY || t === HOLE) return null;
-      const m = this.makeGem(t, board.specials[i], board.ice[i], board.star[i], board.fuse[i]);
+      const m = this.makeGem(t, board.specials[i], board.ice[i], board.star[i], board.fuse[i], board.rock[i]);
       m.position.copy(this.cellPos(Math.floor(i / board.cols), i % board.cols));
       return m;
     });
@@ -255,20 +257,6 @@ export class BoardView {
         i++;
       } else if (e.kind === 'rock-break') {
         fire(e);
-        await Promise.all(
-          e.cells.map(async (p) => {
-            const k = this.idx(p.r, p.c);
-            const m = this.meshes[k];
-            this.meshes[k] = null;
-            if (!m) return;
-            burst(this.root, this.tweens, m.position, 0xb7b4cf, 14, 1.2);
-            await this.tweens.add(260, (t) => {
-              m.scale.setScalar(1 + t * 0.25 - t * t * 1.25);
-              m.rotation.z = t * 1.5;
-            });
-            m.removeFromParent();
-          }),
-        );
         i++;
       } else if (e.kind === 'monster-tick') {
         fire(e);
@@ -664,7 +652,7 @@ export class BoardView {
         await this.tweens.add(150, (t) => old.scale.setScalar(1 - t), ease.inBack, k * 25);
         old.removeFromParent();
         burst(this.root, this.tweens, at, 0xff6bd6, 6, 0.7);
-        const m = this.makeGem(c.type);
+        const m = this.makeGem(c.type, Special.None, 0, 0, 0, (old.userData.rock as number) ?? 0);
         m.position.copy(at);
         m.scale.setScalar(0);
         this.meshes[i] = m;

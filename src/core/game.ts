@@ -3,7 +3,7 @@ import { bossHpFor, type BossSpec, type BossState } from './boss';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
-import { ROCK, type Board, type GameEvent, type Pos } from './types';
+import { type Board, type GameEvent, type Pos } from './types';
 
 /** 通关目标。 */
 export type Goal =
@@ -150,22 +150,13 @@ export class Game {
 
   /** 随机放石块(放在普通球的位置上),保证开局仍有一步可走。 */
   private placeRocks(count: number) {
-    const b = this.board;
-    for (let n = count; n > 0; n--) {
-      const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
-      const pick: number[] = [];
-      for (let k = 0; k < n && pool.length; k++) pick.push(pool.splice(randInt(this.rng, pool.length), 1)[0]);
-      const old = pick.map((i) => b.cells[i]);
-      pick.forEach((i) => (b.cells[i] = ROCK));
-      if (hasMoves(b)) return;
-      pick.forEach((i, k) => (b.cells[i] = old[k]));
-    }
+    this.tagRandom('rock', count, 1);
   }
 
   /** 在普通球(没冰、没特殊、没被标记)上随机放 count 个标记。 */
-  private tagRandom(layer: 'star' | 'fuse', count: number, value: number) {
+  private tagRandom(layer: 'star' | 'fuse' | 'rock', count: number, value: number) {
     const b = this.board;
-    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
+    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 && b.rock[i] === 0 ? i : -1)).filter((i) => i >= 0);
     for (let k = 0; k < count && pool.length; k++) b[layer][pool.splice(randInt(this.rng, pool.length), 1)[0]] = value;
   }
 
@@ -202,7 +193,7 @@ export class Game {
   /** 冻住 n 个普通球(Boss 的攻击),返回冻住的格子。 */
   private freezeRandom(n: number, layers: number): { pos: Pos; layers: number }[] {
     const b = this.board;
-    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 ? i : -1)).filter((i) => i >= 0);
+    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 && b.rock[i] === 0 ? i : -1)).filter((i) => i >= 0);
     const out: { pos: Pos; layers: number }[] = [];
     for (let k = 0; k < n && pool.length; k++) {
       const i = pool.splice(randInt(this.rng, pool.length), 1)[0];
@@ -285,7 +276,7 @@ export class Game {
 
   /** 棋盘上现在有多少个石块。 */
   rockCount() {
-    return this.board.cells.filter((v) => v === ROCK).length;
+    return this.board.rock.filter((x) => x > 0).length;
   }
 
   /** 棋盘上现在有多少个冰封球(用来设"打碎全部冰"的目标)。 */

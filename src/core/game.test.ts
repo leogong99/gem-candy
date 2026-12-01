@@ -327,13 +327,12 @@ describe('rocks', () => {
     expect(g.rockCount()).toBeGreaterThan(0);
     expect(g.goals.find((x) => x.kind === 'rock')!.target).toBe(g.rockCount());
   });
-  it('rocks cannot be swapped and break next to a clear', () => {
+  it('rock gems have a normal colour and break when matched like any gem', () => {
     let broke = 0;
     for (let seed = 1; seed < 200 && !broke; seed++) {
       const g = new Game({ ...getLevel(12), seed, goals: [{ kind: 'score', target: 1e9 }], limit: { kind: 'moves', value: 99 } });
-      const rock = g.board.cells.findIndex((v) => v === -4);
-      const rp = { r: Math.floor(rock / g.board.cols), c: rock % g.board.cols };
-      expect(g.play(rp, { r: rp.r, c: Math.min(g.board.cols - 1, rp.c + 1) })[0].kind).toBe('invalid-swap');
+      const rock = g.board.rock.findIndex((v) => v > 0);
+      expect(g.board.cells[rock]).toBeGreaterThanOrEqual(0);
       for (let k = 0; k < 30 && g.status === 'playing'; k++) {
         const mv = findHint(g.board);
         if (!mv) break;
@@ -503,11 +502,12 @@ describe('power-ups', () => {
   });
   it('hammer breaks a rock', () => {
     const g = new Game({ ...getLevel(12), seed: 2 });
-    const i = g.board.cells.findIndex((v) => v === -4);
+    const i = g.board.rock.findIndex((v) => v > 0);
     expect(i).toBeGreaterThanOrEqual(0);
+    const before = g.rockCount();
     const ev = g.useHammer({ r: Math.floor(i / g.board.cols), c: i % g.board.cols });
     expect(ev.some((e) => e.kind === 'rock-break')).toBe(true);
-    expect(g.board.cells[i]).not.toBe(-4);
+    expect(g.rockCount()).toBeLessThan(before);
   });
   it('shuffle keeps the same gems and leaves a playable board', () => {
     const g = new Game({ ...getLevel(2), seed: 5 });
