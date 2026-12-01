@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EMPTY, HOLE, Special, type Board, type GameEvent, type Pos } from '../core';
 import { feedback } from '../feedback';
 import { Backdrop } from './backdrop';
-import { bombBadge, fairyBadge, starBadge, type Badge } from './badge';
+import { bombBadge, fairyBadge, iceBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
 import { burst, floatText, ring } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createBurstMark, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
@@ -100,6 +100,7 @@ export class BoardView {
       shell.add(new THREE.LineSegments(this.ice.edges, this.iceLine));
       m.add(shell);
       m.userData.shell = shell;
+      this.setIceBadge(m, shell, ice);
     }
     if (star === 2) m.add(fairyBadge().sprite);
     else if (star > 0) m.add(starBadge().sprite);
@@ -682,6 +683,17 @@ export class BoardView {
     await this.tweens.wait(150);
   }
 
+  /** 冰壳上的剩余层数小牌。 */
+  private setIceBadge(m: THREE.Mesh, shell: THREE.Mesh, layers: number) {
+    const bd = m.userData.iceBadge as Badge | undefined;
+    if (bd) bd.set(layers);
+    else {
+      const nb = iceBadge(layers);
+      shell.add(nb.sprite);
+      m.userData.iceBadge = nb;
+    }
+  }
+
   /** 给某格罩上(或加厚)冰壳。 */
   private setIce(p: Pos, layers: number) {
     const m = this.meshAt(p.r, p.c);
@@ -695,6 +707,7 @@ export class BoardView {
       m.add(shell);
       m.userData.shell = shell;
     } else shell.material = this.ice.mats[Math.min(3, layers)];
+    this.setIceBadge(m, shell, layers);
   }
 
   /** Boss 事件:砸冰(从棋盘上方飞来冰弹)、精灵获救;其余的由界面上的 Boss 自己表现。 */
@@ -735,7 +748,10 @@ export class BoardView {
     if (!m) return;
     m.userData.ice = left;
     const shell = m.userData.shell as THREE.Mesh | undefined;
-    if (shell) shell.material = this.ice.mats[Math.min(3, left)];
+    if (shell) {
+      shell.material = this.ice.mats[Math.min(3, left)];
+      this.setIceBadge(m, shell, left);
+    }
     burst(this.root, this.tweens, m.position, ICE_COLOR, 12, 1.1);
     await this.tweens.add(300, (t) => {
       m.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.18);

@@ -111,3 +111,31 @@ export function fairyBadge(): Badge {
   sprite.position.set(0, 0, 0.5);
   return { sprite, set() {} };
 }
+
+/** 冰封球的剩余冰层:左上角蓝色小圆牌 + 白色数字,一眼看出还要再消几次。 */
+export function iceBadge(layers: number): Badge {
+  let n = layers;
+  const { sprite, redraw } = mk((g) => {
+    g.beginPath();
+    g.arc(64, 64, 52, 0, Math.PI * 2);
+    g.fillStyle = n >= 3 ? '#1f5fbf' : n === 2 ? '#2f86e0' : '#59b3f0';
+    g.fill();
+    g.lineWidth = 9;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 74px -apple-system, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(n), 64, 70);
+  });
+  sprite.position.set(-0.3, 0.3, 0.55);
+  sprite.scale.setScalar(0.46);
+  return {
+    sprite,
+    set(v: number) {
+      n = v;
+      redraw();
+    },
+  };
+}
