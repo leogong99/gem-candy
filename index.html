@@ -72,7 +72,6 @@
     #mapTop { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
     #mapTop { justify-content: center; }
     #mapTop .logo { font-size: 28px; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 0 #7c5cff, 0 4px 0 #5b8cff, 0 8px 14px rgba(80,70,160,.35); }
-    #mapPlay { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); flex: none; padding: 14px 36px; font-size: 20px; border-radius: 999px; z-index: 5; }
     #mapTop span { font-weight: 900; font-size: 20px; color: var(--ink); }
     #mapTop button { flex: none; padding: 8px 16px; font-size: 15px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 3px 10px rgba(80,70,160,.18); }
     #map { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; -webkit-overflow-scrolling: touch; }
@@ -152,7 +151,7 @@
   <div id="combo"></div>
   <div id="flash"></div>
   <div id="app"></div>
-  <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="langBtn">EN</button></div><div id="map"><div id="mapInner"></div></div><button id="mapPlay">▶ 开始</button></div>
+  <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="langBtn">EN</button></div><div id="map"><div id="mapInner"></div></div></div>
   <div id="bar" class="hidden">
     <button class="tool" id="toolHammer"><svg viewBox="0 0 48 48" class="ic"><defs><linearGradient id="gH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9ec7"/><stop offset="1" stop-color="#ff4d8d"/></linearGradient><linearGradient id="gW" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#f6b73c"/></linearGradient></defs><g transform="rotate(40 24 24)"><rect x="21" y="18" width="6" height="26" rx="3" fill="url(#gW)" stroke="#fff" stroke-width="1.5"/><rect x="9" y="5" width="30" height="17" rx="6" fill="url(#gH)" stroke="#fff" stroke-width="2"/><rect x="13" y="8" width="12" height="4" rx="2" fill="#fff" opacity=".6"/><rect x="29" y="8" width="3" height="11" rx="1.5" fill="#fff" opacity=".35"/></g></svg><span class="n" id="nHammer">0</span></button>
     <button class="tool" id="toolShuffle"><svg viewBox="0 0 48 48" class="ic"><defs><linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf0c2"/><stop offset="1" stop-color="#1fb58a"/></linearGradient></defs><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16h8c8 0 8 16 16 16h5" stroke="#fff" stroke-width="9"/><path d="M9 32h8c3 0 5-2 6.500-4.500M26 20.500C28 17.500 30 16 33 16h5" stroke="#fff" stroke-width="9"/><path d="M9 16h8c8 0 8 16 16 16h5" stroke="url(#gS)" stroke-width="5"/><path d="M9 32h8c3 0 5-2 6.500-4.500M26 20.500C28 17.500 30 16 33 16h5" stroke="url(#gS)" stroke-width="5"/></g><path d="M36 9l8 7-8 7z" fill="url(#gS)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M36 25l8 7-8 7z" fill="url(#gS)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><span class="n" id="nShuffle">0</span></button>

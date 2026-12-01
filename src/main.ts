@@ -359,7 +359,6 @@ function applyStatic() {
   set('kLevel', t('hud.level'));
   set('kScore', t('hud.score'));
   set('logoText', t('title'));
-  set('mapPlay', t('play'));
   set('homeBtn', t('map'));
   set('homeBtn', t('map'));
   set('langBtn', t('langBtn'));
@@ -370,10 +369,6 @@ $('langBtn').onclick = () => {
   location.reload();
 };
 
-$('mapPlay').onclick = () => {
-  unlockAudio();
-  startLevel(loadUnlocked());
-};
 $('homeBtn').onclick = showHome;
 
 function debugSpecials() {
