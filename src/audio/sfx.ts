@@ -54,6 +54,12 @@ export const sfx = {
     tone(180, 0.35, 'sawtooth', 0.09, 1400);
     tone(360, 0.35, 'triangle', 0.08, 2200, 0.03);
   },
+  /** 爆破球:低沉的"咚"加一声下行的爆裂 */
+  burst: () => {
+    tone(110, 0.4, 'sine', 0.2, 45);
+    tone(520, 0.25, 'sawtooth', 0.08, 120);
+    tone(1040, 0.18, 'triangle', 0.05, 300, 0.02);
+  },
   /** 彩色球:上行琶音加闪烁 */
   rainbow: () => {
     SCALE.forEach((f, i) => tone(f, 0.22, 'sine', 0.12, undefined, i * 0.045));

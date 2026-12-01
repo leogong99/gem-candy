@@ -18,6 +18,7 @@ export const Special = {
   StripeRow: 1, // 消除时清掉所在整行
   StripeCol: 2, // 消除时清掉所在整列
   Rainbow: 3, // 和某色交换,清掉全盘该色;两个彩色球交换,清掉全盘
+  Burst: 4, // 爆破球:L/T 形消除产出,消除时清掉周围 3×3
 } as const;
 
 export interface Board {

@@ -149,11 +149,11 @@ describe('特殊球产出', () => {
     expect(m.create?.special).toBe(Special.StripeCol);
     expect(m.create?.pos).toEqual({ r: 1, c: 0 });
   });
-  it('L 形(5 个球)产出条纹球,落在交换的那格', () => {
+  it('L 形(5 个球)产出爆破球,落在交换的那格', () => {
     const b = make(['0010', '2304', '5103', '4235']);
     const ev = playMove(b, { r: 0, c: 2 }, { r: 0, c: 3 }, createRng(1));
     const m = matches(ev)[0];
-    expect(m.create?.special).toBe(Special.StripeRow);
+    expect(m.create?.special).toBe(Special.Burst);
     expect(m.create?.pos).toEqual({ r: 0, c: 2 });
     expect(m.cells).toHaveLength(4);
   });
@@ -394,5 +394,79 @@ describe('findHint prefers big moves', () => {
     b.specials[2 * 8 + 2] = Special.Rainbow;
     const h = findHint(b)!;
     expect(h.some((p) => p.r === 2 && p.c === 2)).toBe(true);
+  });
+});
+
+describe('爆破球', () => {
+  const plain = () => {
+    // 没有任何现成三连的 8×8 盘面,各格颜色按 (r*3+c*2) % 6 错开
+    const b = createBoard(createRng(5), 8, 8, 6);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) b.cells[r * 8 + c] = (r * 3 + c * 2) % 6;
+    expect(findMatches(b)).toHaveLength(0);
+    return b;
+  };
+  const cleared = (ev: GameEvent[]) => new Set(blasts(ev).flatMap((e) => e.cells.map((p) => `${p.r},${p.c}`)));
+
+  it('T 形产出爆破球,落在两条线的交叉处', () => {
+    const b = plain();
+    // 横三连 (3,2)(3,3)(3,4) + 竖线 (4,3)(5,3),交叉点 (3,3);再让 (4,3) 的同色球经交换进入
+    for (const [r, c] of [[3, 2], [3, 3], [3, 4], [5, 3], [4, 2]]) b.cells[r * 8 + c] = 4;
+    b.cells[4 * 8 + 3] = 5;
+    // (4,2) 和 (4,3) 交换 → (4,3) 变成 0,形成 T 形
+    const ev = playMove(b, { r: 4, c: 2 }, { r: 4, c: 3 }, createRng(1));
+    const m = matches(ev)[0];
+    expect(m.create?.special).toBe(Special.Burst);
+  });
+
+  it('爆破球被连线消到时,清掉周围 3×3', () => {
+    const b = plain();
+    for (const [r, c] of [[4, 3], [4, 4], [3, 5]]) b.cells[r * 8 + c] = 4;
+    b.cells[4 * 8 + 5] = 5;
+    b.specials[4 * 8 + 4] = Special.Burst;
+    // (3,5) 下移到 (4,5):横三连 (4,3)(4,4)(4,5),中间是爆破球
+    const ev = playMove(b, { r: 3, c: 5 }, { r: 4, c: 5 }, createRng(1));
+    const burst = blasts(ev).find((e) => e.special === Special.Burst)!;
+    expect(burst).toBeTruthy();
+    expect(burst.origin).toEqual({ r: 4, c: 4 });
+    expect(burst.cells.length).toBeGreaterThanOrEqual(5);
+    expect(burst.cells.every((p) => Math.abs(p.r - 4) <= 1 && Math.abs(p.c - 4) <= 1)).toBe(true);
+  });
+
+  it('两个爆破球互换:清 5×5', () => {
+    const b = plain();
+    b.specials[4 * 8 + 4] = Special.Burst;
+    b.specials[4 * 8 + 5] = Special.Burst;
+    expect(isValidSwap(b, { r: 4, c: 4 }, { r: 4, c: 5 })).toBe(true);
+    const ev = playMove(b, { r: 4, c: 4 }, { r: 4, c: 5 }, createRng(2));
+    const first = blasts(ev)[0];
+    expect(first.special).toBe(Special.Burst);
+    expect(first.cells).toHaveLength(25);
+    expect(first.cells.every((p) => Math.abs(p.r - 4) <= 2 && Math.abs(p.c - 5) <= 2)).toBe(true);
+  });
+
+  it('爆破球 + 条纹球互换:3 行加 3 列', () => {
+    const b = plain();
+    b.specials[4 * 8 + 4] = Special.Burst;
+    b.specials[4 * 8 + 5] = Special.StripeRow;
+    expect(isValidSwap(b, { r: 4, c: 4 }, { r: 4, c: 5 })).toBe(true);
+    const ev = playMove(b, { r: 4, c: 4 }, { r: 4, c: 5 }, createRng(2));
+    const set = cleared(ev);
+    for (const r of [3, 4, 5]) for (let c = 0; c < 8; c++) expect(set.has(`${r},${c}`)).toBe(true);
+    for (const c of [4, 5, 6]) for (let r = 0; r < 8; r++) expect(set.has(`${r},${c}`)).toBe(true);
+  });
+
+  it('彩色球 + 爆破球互换:同色球先全变成爆破球,再逐个引爆', () => {
+    const b = plain();
+    b.cells[3 * 8 + 3] = RAINBOW_TYPE;
+    b.specials[3 * 8 + 3] = Special.Rainbow;
+    const type = b.cells[3 * 8 + 4];
+    b.specials[3 * 8 + 4] = Special.Burst;
+    const ev = playMove(b, { r: 3, c: 3 }, { r: 3, c: 4 }, createRng(9));
+    const conv = ev.find((e) => e.kind === 'convert');
+    expect(conv && conv.kind === 'convert' && conv.cells.length).toBeGreaterThan(0);
+    if (conv && conv.kind === 'convert') expect(conv.cells.every((c) => c.special === Special.Burst)).toBe(true);
+    const bursts = blasts(ev).filter((e) => e.special === Special.Burst);
+    expect(bursts.length).toBeGreaterThan(1);
+    void type;
   });
 });

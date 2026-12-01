@@ -382,6 +382,7 @@ function debugSpecials() {
   put(b.rows - 2, 1, Special.StripeRow);
   put(2, b.cols - 2, Special.StripeCol);
   put(Math.floor(b.rows / 2), Math.floor(b.cols / 2), Special.Rainbow);
+  put(2, 2, Special.Burst);
 }
 
 function onEvent(e: GameEvent) {

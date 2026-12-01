@@ -7,7 +7,7 @@ import { Backdrop } from './backdrop';
 import { bombBadge, fairyBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
 import { burst, floatText, ring } from './effects';
-import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
+import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createBurstMark, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
 import { Tweens, ease } from './tween';
 import { inArea, type Monster } from '../core/monster';
 
@@ -111,6 +111,7 @@ export class BoardView {
     }
     if (special === Special.StripeRow) m.add(createStripeBars(false));
     if (special === Special.StripeCol) m.add(createStripeBars(true));
+    if (special === Special.Burst) m.add(createBurstMark());
     this.root.add(m);
     return m;
   }
@@ -432,9 +433,11 @@ export class BoardView {
     const jobs: Promise<void>[] = [];
 
     const isStripe = e.special === Special.StripeRow || e.special === Special.StripeCol;
+    const isBurst = e.special === Special.Burst;
     const CHARGE = isStripe ? 170 : 0; // 条纹球发动前先蓄力
     const TRAVEL = 340; // 光束从球心扫到两端的时间
     let cellDelay: (d: number) => number = (d) => (e.special === Special.Rainbow ? 160 : d * 35);
+    if (isBurst) cellDelay = (d) => 170 + d * 70; // 爆破球:先蓄力,再一圈圈向外炸开
     if (isStripe) {
       const horiz = e.special === Special.StripeRow;
       const half = ((horiz ? this.cols : this.rows) + 1) / 2;
@@ -540,6 +543,42 @@ export class BoardView {
         this.punch(1.035);
         this.shake(0.32);
       });
+    } else if (isBurst) {
+      // 爆破球:原地蓄力(光环收拢、球体鼓胀),然后冲击波向外炸开
+      const root = this.root;
+      let reach = 1;
+      for (const p of e.cells) reach = Math.max(reach, Math.hypot(p.r - e.origin.r, p.c - e.origin.c));
+      const src = this.meshes[this.idx(e.origin.r, e.origin.c)];
+      for (let k = 0; k < 2; k++) {
+        const rm = new THREE.MeshBasicMaterial({ color: 0xffb36b, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+        const rg = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), rm);
+        rg.position.set(o.x, o.y, 0.6);
+        root.add(rg);
+        jobs.push(
+          this.tweens
+            .add(170, (t) => {
+              const sc = 1.8 - 1.3 * t;
+              rg.scale.set(sc, sc, 1);
+              rm.opacity = 0.9 * t;
+            }, ease.linear, k * 50)
+            .then(() => {
+              rg.removeFromParent();
+              rg.geometry.dispose();
+              rm.dispose();
+            }),
+        );
+      }
+      if (src) jobs.push(this.tweens.add(170, (t) => src.scale.setScalar(1 + 0.3 * Math.sin(t * Math.PI * 2.5) * t + 0.2 * t)));
+      void this.tweens.wait(170).then(() => {
+        ring(root, this.tweens, o, 0xff8a3d, reach + 1.2);
+        ring(root, this.tweens, o, 0xffe08a, reach + 0.4);
+        ring(root, this.tweens, o, 0xffffff, 1.4);
+        burst(root, this.tweens, o, 0xffb347, 36, 2);
+        burst(root, this.tweens, o, 0xffffff, 14, 1.4);
+        this.flash(0.45);
+        this.punch(1.03);
+        this.shake(0.3);
+      });
     } else {
       // 彩色球:从球心向每个目标放出闪电
       const targets = e.cells.map((p) => ({ p, m: this.meshes[this.idx(p.r, p.c)] }));
@@ -606,7 +645,7 @@ export class BoardView {
         }
       });
     }
-    if (!isStripe) this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
+    if (!isStripe && !isBurst) this.shake(e.special === Special.Rainbow ? 0.22 : 0.14);
     await Promise.all(jobs);
   }
 
@@ -647,7 +686,7 @@ export class BoardView {
         const to = m.position;
         burst(this.root, this.tweens, to, GEM_COLORS[m.userData.type] ?? 0xffffff, 12, 1.1);
         ring(this.root, this.tweens, to, 0xffffff, 1.2);
-        m.add(createStripeBars(c.special === Special.StripeCol));
+        m.add(c.special === Special.Burst ? createBurstMark() : createStripeBars(c.special === Special.StripeCol));
         m.userData.special = c.special;
         await this.tweens.add(260, (t) => m.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.35));
       }),

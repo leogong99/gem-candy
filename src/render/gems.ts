@@ -140,3 +140,24 @@ export function createIceAssets() {
 }
 
 export const ICE_COLOR = 0xbfeaff;
+
+/** 爆破球:宝石正面一圈发亮的白环,中间一颗四角星,表示"清周围一圈"。 */
+export function createBurstMark(): THREE.Group {
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 10, 36), mat);
+  ring.position.z = 0.36;
+  grp.add(ring);
+  const star = new THREE.Shape();
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 4;
+    const r = i % 2 === 0 ? 0.2 : 0.06;
+    if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  star.closePath();
+  const sm = new THREE.Mesh(new THREE.ShapeGeometry(star), mat);
+  sm.position.z = 0.5;
+  grp.add(sm);
+  return grp;
+}

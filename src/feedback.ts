@@ -34,6 +34,7 @@ export const feedbackTable: { [K in GameEvent['kind']]: Handler<K> } = {
   },
   blast: (e) => {
     if (e.special === Special.Rainbow) sfx.rainbow();
+    else if (e.special === Special.Burst) sfx.burst();
     else sfx.stripe();
     if (e.frozen?.length) sfx.iceHit();
     if (e.thawed?.length) sfx.iceBreak();

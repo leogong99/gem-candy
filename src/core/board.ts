@@ -134,7 +134,7 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
   if (!isPresent(b.cells[i]) || !isPresent(b.cells[j])) return false;
   if (b.ice[i] > 0 || b.ice[j] > 0) return false; // 冰封的球动不了
   if (b.specials[i] === Special.Rainbow || b.specials[j] === Special.Rainbow) return true;
-  if (isStripe(b.specials[i]) && isStripe(b.specials[j])) return true; // 两个条纹球互换:十字大招
+  if (isCharged(b.specials[i]) && isCharged(b.specials[j])) return true; // 两个条纹/爆破球互换:组合大招
   if (b.cells[i] === b.cells[j]) return false;
   swapCells(b, x, y);
   const ok = findMatches(b).length > 0;
@@ -146,7 +146,7 @@ export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
 function hintScore(b: Board, p: Pos, q: Pos): number {
   const sp = b.specials[idx(b, p.r, p.c)];
   const sq = b.specials[idx(b, q.r, q.c)];
-  if (isStripe(sp) && isStripe(sq)) return 100;
+  if (isCharged(sp) && isCharged(sq)) return 100;
   if (sp === Special.Rainbow || sq === Special.Rainbow) return 80;
   if (sp !== 0 || sq !== 0) return 40;
   return 1;
@@ -256,15 +256,20 @@ interface Activation {
   type: number;
   /** 同一个格子上允许再发动一次(条纹球互换的十字:横竖各一次) */
   force?: boolean;
+  /** 爆破球的范围半径(默认 1 = 3×3;两个爆破球互换为 2 = 5×5) */
+  radius?: number;
 }
 
 const isStripe = (s: number) => s === Special.StripeRow || s === Special.StripeCol;
+/** 被清到时会自己发动的特殊球(条纹球、爆破球) */
+const isCharged = (s: number) => isStripe(s) || s === Special.Burst;
 
 /**
  * 一组连线要不要产出特殊球:
  * - 直线连 5 个以上:彩色球;
- * - 其他情况只要一组超过 3 个球(4 连、L 形、T 形等):条纹球。
- * 优先落在玩家刚交换的那格;L/T 形没有交换格时落在两条线的交叉处。
+ * - L 形、T 形(两条线交叉):爆破球,清周围 3×3;
+ * - 其他情况只要一组超过 3 个球(4 连等):条纹球。
+ * 优先落在玩家刚交换的那格;没有交换格时,爆破球落在两条线的交叉处。
  */
 function decideCreate(b: Board, g: MatchGroup, prefer: Pos[]): { pos: Pos; type: number; special: number } | null {
   let longest: Run | null = null;
@@ -283,7 +288,12 @@ function decideCreate(b: Board, g: MatchGroup, prefer: Pos[]): { pos: Pos; type:
 
   const freeCells = g.cells.filter(free);
   const crossing = freeCells.find((p) => g.runs.filter((run) => run.cells.some((q) => same(p, q))).length >= 2);
-  const pos = freeCells.find((p) => prefer.some((q) => same(p, q))) ?? crossing ?? middle;
+  // L 形、T 形(两条线交叉):爆破球,落在交叉处(或玩家刚换的那格)
+  if (crossing) {
+    const at = freeCells.find((p) => prefer.some((q) => same(p, q))) ?? crossing;
+    return { pos: at, type: g.type, special: Special.Burst };
+  }
+  const pos = freeCells.find((p) => prefer.some((q) => same(p, q))) ?? middle;
   if (!pos) return null;
   // 横着的线清一整行,竖着的清一整列;L/T 形两条线一样长时清整行
   const dir = longest.cells.length >= 4 ? longest.dir : 'h';
@@ -295,6 +305,19 @@ function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activ
   const sx = b.specials[idx(b, x.r, x.c)];
   const sy = b.specials[idx(b, y.r, y.c)];
   if (sx === Special.Rainbow && sy === Special.Rainbow) return [{ origin: x, special: Special.Rainbow, type: -1 }];
+  if (isCharged(sx) && isCharged(sy) && (sx === Special.Burst || sy === Special.Burst)) {
+    b.specials[idx(b, x.r, x.c)] = 0;
+    b.specials[idx(b, y.r, y.c)] = 0;
+    // 爆破 + 爆破:5×5 大爆炸
+    if (sx === Special.Burst && sy === Special.Burst) return [{ origin: y, special: Special.Burst, type: -1, radius: 2 }];
+    // 爆破 + 条纹:横竖各三道(以落点为中心的 3 行 + 3 列)
+    const out: Activation[] = [];
+    for (let d = -1; d <= 1; d++) {
+      if (y.r + d >= 0 && y.r + d < b.rows) out.push({ origin: { r: y.r + d, c: y.c }, special: Special.StripeRow, type: -1, force: true });
+      if (y.c + d >= 0 && y.c + d < b.cols) out.push({ origin: { r: y.r, c: y.c + d }, special: Special.StripeCol, type: -1, force: true });
+    }
+    return out;
+  }
   if (isStripe(sx) && isStripe(sy)) {
     // 两个条纹球互换:在交换后的落点同时放出横、竖两道,两个球自己都用掉
     b.specials[idx(b, x.r, x.c)] = 0;
@@ -304,8 +327,8 @@ function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activ
       { origin: y, special: Special.StripeCol, type: -1, force: true },
     ];
   }
-  // 彩色球 + 条纹球:全盘同色的球先都变成条纹球,再一个一个发动
-  if ((sx === Special.Rainbow && isStripe(sy)) || (sy === Special.Rainbow && isStripe(sx))) {
+  // 彩色球 + 条纹球/爆破球:全盘同色的球先都变成条纹球(或爆破球),再一个一个发动
+  if ((sx === Special.Rainbow && isCharged(sy)) || (sy === Special.Rainbow && isCharged(sx))) {
     const rb = sx === Special.Rainbow ? x : y;
     const st = sx === Special.Rainbow ? y : x;
     const type = getCell(b, st);
@@ -314,7 +337,8 @@ function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activ
     let n = 0;
     for (let i = 0; i < b.cells.length; i++) {
       if (b.cells[i] !== type || b.specials[i] !== Special.None || i === idx(b, st.r, st.c)) continue;
-      const sp = n++ % 2 === 0 ? Special.StripeRow : Special.StripeCol;
+      const kind = b.specials[idx(b, st.r, st.c)];
+      const sp = kind === Special.Burst ? Special.Burst : n++ % 2 === 0 ? Special.StripeRow : Special.StripeCol;
       b.specials[i] = sp;
       const pos = { r: Math.floor(i / b.cols), c: i % b.cols };
       changed.push({ pos, special: sp });
@@ -373,13 +397,13 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
         const ci = idx(b, cr.pos.r, cr.pos.c);
         keep.add(ci);
         creates.push({ idx: ci, type: cr.type, special: cr.special });
-        if (isStripe(b.specials[ci])) queue.push({ origin: cr.pos, special: b.specials[ci], type: -1 });
+        if (isCharged(b.specials[ci])) queue.push({ origin: cr.pos, special: b.specials[ci], type: -1 });
         cells = g.cells.filter((p) => idx(b, p.r, p.c) !== ci);
       }
       for (const p of cells) {
         const i = idx(b, p.r, p.c);
         cleared.add(i);
-        if (isStripe(b.specials[i])) queue.push({ origin: p, special: b.specials[i], type: -1 });
+        if (isCharged(b.specials[i])) queue.push({ origin: p, special: b.specials[i], type: -1 });
       }
       events.push({ kind: 'match', cells, type: g.type, combo, points: cells.length * 10 * combo, create: cr ?? undefined });
     }
@@ -396,6 +420,11 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
         for (let i = 0; i < b.cells.length; i++) if (isPresent(b.cells[i]) && (a.type < 0 || b.cells[i] === a.type)) targets.push(i);
       } else if (a.special === Special.None) {
         // 锤子:只砸这一格
+      } else if (a.special === Special.Burst) {
+        const rad = a.radius ?? 1;
+        for (let r = Math.max(0, a.origin.r - rad); r <= Math.min(b.rows - 1, a.origin.r + rad); r++) {
+          for (let c = Math.max(0, a.origin.c - rad); c <= Math.min(b.cols - 1, a.origin.c + rad); c++) targets.push(idx(b, r, c));
+        }
       } else if (a.special === Special.StripeRow) {
         for (let c = 0; c < b.cols; c++) targets.push(idx(b, a.origin.r, c));
       } else {
@@ -404,7 +433,7 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       const fresh = [...new Set(targets)].filter((i) => isPresent(b.cells[i]) && !cleared.has(i) && !keep.has(i));
       for (const i of fresh) {
         cleared.add(i);
-        if (isStripe(b.specials[i]) && !activated.has(i)) {
+        if (isCharged(b.specials[i]) && !activated.has(i)) {
           queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: b.specials[i], type: -1 });
         }
       }
