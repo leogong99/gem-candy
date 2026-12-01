@@ -56,26 +56,34 @@ export class MonsterView {
     this.every = init.every;
     this.left = init.countdown;
 
-    this.bodyMat = new THREE.MeshPhysicalMaterial({ color: 0x5a36c8, roughness: 0.3, clearcoat: 0.9, emissive: 0x2a1068, emissiveIntensity: 0.35 });
+    // 身体做成半透明的"幽灵"：盖在棋子上时仍能看清下面是什么颜色的球
+    this.bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xf3eeff, roughness: 0.2, clearcoat: 0.9, emissive: 0x2a1068, emissiveIntensity: 0.08, transparent: true, opacity: 0.2, depthWrite: false });
     this.body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 32, 24), this.bodyMat);
     this.body.scale.set(1, 0.92, 0.85);
+    this.body.renderOrder = 3;
     this.group.add(this.body);
+    // 轮廓线：透明的身体也要看得出形状
+    const outline = new THREE.Mesh(new THREE.RingGeometry(0.41, 0.49, 48), new THREE.MeshBasicMaterial({ color: 0x8a63ff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+    outline.scale.set(1, 0.92, 1);
+    outline.position.z = 0.36;
+    outline.renderOrder = 4;
+    this.group.add(outline);
     this.setScale(1, 1, 1);
 
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const black = new THREE.MeshBasicMaterial({ color: 0x1a1030 });
     for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), white);
-      eye.position.set(sx * 0.17, 0.08, 0.3);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), black);
-      pupil.position.set(sx * 0.17, 0.06, 0.41);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), white);
+      eye.position.set(sx * 0.3, 0.2, 0.3);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), black);
+      pupil.position.set(sx * 0.3, 0.19, 0.38);
       const horn = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 12), new THREE.MeshPhysicalMaterial({ color: 0xffa94d, roughness: 0.3, clearcoat: 1 }));
       horn.position.set(sx * 0.24, 0.42, 0);
       horn.rotation.z = -sx * 0.45;
       this.group.add(eye, pupil, horn);
     }
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.05), black);
-    mouth.position.set(0, -0.14, 0.4);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.05), black);
+    mouth.position.set(0, 0.34, 0.4);
     this.group.add(mouth);
 
     // 倒计时牌
