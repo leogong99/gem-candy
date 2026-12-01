@@ -5,7 +5,7 @@ import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
 import { lang, setLang, t, type Key } from './i18n';
 import { BossStage, bossFace, bossName } from './bossUi';
-import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
+import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordSkip, recordWin, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -136,7 +136,11 @@ function showResult(won: boolean, stars: number) {
     startLevel(levelNo);
   };
   const skip = document.getElementById('skip');
-  if (skip) skip.onclick = () => startLevel(++levelNo);
+  if (skip)
+    skip.onclick = () => {
+      recordSkip(levelNo);
+      startLevel(levelNo + 1);
+    };
 }
 
 // ---- 关卡流程 ----

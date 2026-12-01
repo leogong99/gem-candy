@@ -47,6 +47,11 @@ export function recordWin(level: number, stars: number) {
   write(STARS_KEY, JSON.stringify(all));
 }
 
+/** 跳过失败的一关:解锁下一关,不给星星。 */
+export function recordSkip(level: number) {
+  write(LEVEL_KEY, String(Math.max(loadUnlocked(), level + 1)));
+}
+
 /** 调试用:?unlock=N 假装已通关到第 N-1 关(星级随机)。 */
 export function debugUnlock(n: number) {
   write(LEVEL_KEY, String(n));
