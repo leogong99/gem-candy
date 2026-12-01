@@ -5,7 +5,7 @@ import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
 import { lang, setLang, t, type Key } from './i18n';
 import { BossStage, bossFace, bossName } from './bossUi';
-import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordSkip, recordWin, useItem, type ItemKind } from './progress';
+import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -125,7 +125,7 @@ function showResult(won: boolean, stars: number) {
     ${won ? `<div class="stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>` : `<div class="sub">${t('retryHint')}</div>`}
     <div class="sub">${t('score')} <b>${game.tally.score}</b></div>
     <div class="sub best">${rec.isNew ? t('record') : t('best', { n: rec.best })}</div>
-    <div class="btns">${won ? '' : `<button class="alt" id="skip">${t('skip')}</button>`}<button id="next">${won ? t('next') : t('retry')}</button></div>
+    <div class="btns"><button id="next">${won ? t('next') : t('retry')}</button></div>
     <div class="btns" style="margin-top:10px"><button class="alt" id="toHome">${t('toMap')}</button></div>`);
   $('toHome').onclick = () => {
     hideCard();
@@ -135,12 +135,6 @@ function showResult(won: boolean, stars: number) {
     levelNo = next;
     startLevel(levelNo);
   };
-  const skip = document.getElementById('skip');
-  if (skip)
-    skip.onclick = () => {
-      recordSkip(levelNo);
-      startLevel(levelNo + 1);
-    };
 }
 
 // ---- 关卡流程 ----
