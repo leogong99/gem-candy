@@ -3,7 +3,7 @@ import { bossHpFor, type BossSpec, type BossState } from './boss';
 import { inArea, type Monster, pickMonsterSpot, scramble } from './monster';
 import { createRng, randInt, type Rng } from './rng';
 import { type ShapeName, shapeMask, shapeSize } from './shapes';
-import { type Board, type GameEvent, type Pos } from './types';
+import { RAINBOW_TYPE, Special, type Board, type GameEvent, type Pos } from './types';
 
 /** 通关目标。 */
 export type Goal =
@@ -30,6 +30,8 @@ export interface LevelConfig {
   stars?: number;
   /** 开局随机放若干炸弹,每个 fuse 步后爆炸 */
   bombs?: { count: number; fuse: number };
+  /** 开局随机送几颗特殊球(条纹球为主,偶尔爆破球/彩色球),给卡关的玩家一点帮助 */
+  startSpecials?: number;
   /** 开局随机放若干石块 */
   rocks?: number;
   /** 怪物:血量 hp,每 every 步发作一次 */
@@ -123,6 +125,7 @@ export class Game {
     if (config.rocks) this.placeRocks(config.rocks);
     if (config.stars) this.tagRandom('star', config.stars, 1);
     if (config.bombs) this.tagRandom('fuse', config.bombs.count, config.bombs.fuse);
+    if (config.startSpecials) this.placeStartSpecials(config.startSpecials);
     if (config.monster) {
       const { hp, every, boss } = config.monster;
       this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every, radius: boss ? 2 : 1, boss };
@@ -151,6 +154,21 @@ export class Game {
   /** 随机放石块(放在普通球的位置上),保证开局仍有一步可走。 */
   private placeRocks(count: number) {
     this.tagRandom('rock', count, 1);
+  }
+
+  /** 开局送特殊球:放在没冰、没标记的普通球上。大部分是条纹球;第 3 颗起可能是爆破球,最后一颗有机会是彩色球。 */
+  private placeStartSpecials(count: number) {
+    const b = this.board;
+    const pool = b.cells.map((v, i) => (v >= 0 && b.ice[i] === 0 && b.specials[i] === 0 && b.star[i] === 0 && b.fuse[i] === 0 && b.rock[i] === 0 ? i : -1)).filter((i) => i >= 0);
+    for (let k = 0; k < count && pool.length; k++) {
+      const i = pool.splice(randInt(this.rng, pool.length), 1)[0];
+      const roll = this.rng();
+      let sp: number = randInt(this.rng, 2) ? Special.StripeRow : Special.StripeCol;
+      if (k === count - 1 && count >= 3 && roll < 0.35) sp = Special.Rainbow;
+      else if (k >= 2 && roll < 0.5) sp = Special.Burst;
+      b.specials[i] = sp;
+      if (sp === Special.Rainbow) b.cells[i] = RAINBOW_TYPE;
+    }
   }
 
   /** 在普通球(没冰、没特殊、没被标记)上随机放 count 个标记。 */

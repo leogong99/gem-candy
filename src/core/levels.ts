@@ -48,6 +48,9 @@ export function bossSpecFor(n: number): BossSpec | undefined {
   return { kind, chapter, every: 8, cage: 2 + (d > 0.5 ? 1 : 0) };
 }
 
+/** 开局送的特殊球数:前 4 关不送(先学基本玩法),之后越往后越多,最多 4 颗。 */
+export const startSpecialsFor = (n: number) => (n < 5 ? 0 : Math.min(4, 1 + Math.floor((n - 5) / 8)));
+
 export function getLevel(n: number): LevelConfig {
   const bossSpec = bossSpecFor(n);
   if (bossSpec) {
@@ -61,6 +64,7 @@ export function getLevel(n: number): LevelConfig {
       limit: { kind: 'moves', value: moves },
       goals: [{ kind: 'boss', target: 1 }],
       boss: bossSpec,
+      startSpecials: startSpecialsFor(n),
     };
   }
   const d = difficulty(n);
@@ -128,5 +132,5 @@ export function getLevel(n: number): LevelConfig {
       goals = rockGoal ? [{ kind: 'rock', target: rocks ?? 0 }, scoreGoal()] : n >= 6 ? [iceGoal(), scoreGoal()] : [scoreGoal()];
   }
   if (bombCount) goals = [{ kind: 'bomb', target: bombCount }, ...goals];
-  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, rocks, stars, bombs, monster };
+  return { id: n, seed: n * 7919 + 13, shape, types, limit, goals, ice, rocks, stars, bombs, monster, startSpecials: startSpecialsFor(n) };
 }
