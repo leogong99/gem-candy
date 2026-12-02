@@ -518,4 +518,22 @@ describe('特殊球连锁', () => {
     }
     expect(cleared.size).toBeGreaterThanOrEqual(same);
   });
+  it('彩色球和条纹球互换:第一件事是清掉全盘和条纹球同色的球', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 1] = Special.StripeRow; // 颜色 1
+    b.specials[2 * 5 + 2] = Special.Rainbow;
+    b.cells[2 * 5 + 2] = RAINBOW_TYPE;
+    const ones: number[] = [];
+    b.cells.forEach((v, i) => v === 1 && ones.push(i));
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
+    const first = ev.find((e) => e.kind === 'blast');
+    expect(first && first.kind === 'blast' && first.special).toBe(Special.Rainbow);
+    if (first && first.kind === 'blast') expect(first.type).toBe(1);
+    const cleared = new Set<number>();
+    for (const e of ev) {
+      if (e.kind === 'fall') break;
+      if (e.kind === 'blast' || e.kind === 'match') e.cells.forEach((p) => cleared.add(p.r * 5 + p.c));
+    }
+    for (const i of ones) expect(cleared.has(i)).toBe(true);
+  });
 });
