@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapse, createBoard, hammerCell, findMatches, hasMoves, isValidSwap, playMove, shuffleUntilPlayable, findHint } from './board';
+import { collapse, createBoard, hammerCell, findMatches, hasMoves, isValidSwap, resolve, playMove, shuffleUntilPlayable, findHint } from './board';
 import { createRng } from './rng';
 import { EMPTY, RAINBOW_TYPE, Special, type Board, type GameEvent } from './types';
 
@@ -296,12 +296,17 @@ describe('冰封球', () => {
     expect(isValidSwap(b, { r: 1, c: 1 }, { r: 1, c: 2 })).toBe(false);
     expect(playMove(b, { r: 1, c: 1 }, { r: 1, c: 2 }, createRng(1))[0].kind).toBe('invalid-swap');
   });
-  it('全是冰封球的连线不算消除,要有普通球参与', () => {
+  it('三颗全冰封的同色球连成线也算三消:每颗掉一层冰,最后一层冰的那颗才消掉', () => {
     const b = make(['000', '123', '451']);
-    for (const i of [0, 1, 2]) b.ice[i] = 2;
-    expect(findMatches(b)).toHaveLength(0);
-    b.ice[2] = 0;
+    b.ice[0] = 3;
+    b.ice[1] = 2;
+    b.ice[2] = 1;
     expect(findMatches(b)).toHaveLength(1);
+    const ev: GameEvent[] = [];
+    resolve(b, createRng(1), ev, null);
+    const m = ev.find((x) => x.kind === 'match');
+    expect(m && m.kind === 'match' ? m.frozen?.length : 0).toBe(2);
+    expect(m && m.kind === 'match' ? m.thawed?.length : 0).toBe(1);
   });
   it('冰跟着球一起下落', () => {
     const b = make(['0', '.', '2']);

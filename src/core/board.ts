@@ -78,10 +78,6 @@ export function findMatches(b: Board): MatchGroup[] {
     }
   }
   const mark = new Array<boolean>(b.cells.length).fill(false);
-  // 全是冰封球的连线不算:至少要有一个普通球参与,冰才会被打到
-  const live = runs.filter((run) => run.cells.some((p) => b.ice[idx(b, p.r, p.c)] === 0));
-  runs.length = 0;
-  runs.push(...live);
   for (const run of runs) for (const p of run.cells) mark[idx(b, p.r, p.c)] = true;
   // 洪水填充:相邻且同色的标记格归为一组
   const seen = new Array<boolean>(b.cells.length).fill(false);
