@@ -521,25 +521,27 @@ describe('power-ups', () => {
 });
 
 describe('开局送特殊球', () => {
-  it('前 4 关不送,之后逐渐变多(最多 4 颗)', () => {
-    expect(getLevel(4).startSpecials).toBe(0);
-    expect(getLevel(5).startSpecials).toBe(1);
-    expect(getLevel(60).startSpecials).toBe(4);
+  it('前 20 关不送,之后上限逐渐变高(最多 4)', () => {
+    expect(getLevel(20).startSpecials).toBe(0);
+    expect(getLevel(21).startSpecials).toBe(2);
+    expect(getLevel(40).startSpecials).toBe(3);
     expect(getLevel(500).startSpecials).toBe(4);
   });
-  it('开局棋盘上真的有这么多特殊球,同一种子结果一致,而且还有步可走', () => {
-    for (const n of [5, 13, 21, 40]) {
-      const g = new Game({ ...getLevel(n), seed: 7 });
-      const g2 = new Game({ ...getLevel(n), seed: 7 });
-      const count = g.board.specials.filter((s) => s > 0).length;
-      expect(count).toBe(getLevel(n).startSpecials);
-      expect(g2.board.specials).toEqual(g.board.specials);
+  it('实际数量每局随机(1~上限),同一种子结果一致,而且还有步可走', () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const cfg = { ...getLevel(70), seed };
+      const g = new Game(cfg);
+      const n = g.board.specials.filter((s) => s > 0).length;
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(4);
+      seen.add(n);
+      expect(new Game(cfg).board.specials).toEqual(g.board.specials);
       expect(findHint(g.board)).not.toBeNull();
     }
+    expect(seen.size).toBeGreaterThan(1);
   });
-  it('不同种子送的位置不同', () => {
-    const a = new Game({ ...getLevel(21), seed: 1 }).board.specials.join('');
-    const b = new Game({ ...getLevel(21), seed: 2 }).board.specials.join('');
-    expect(a).not.toBe(b);
+  it('前 20 关棋盘上没有送的特殊球', () => {
+    for (const n of [5, 12, 20]) expect(new Game({ ...getLevel(n), seed: 3 }).board.specials.some((s) => s > 0)).toBe(false);
   });
 });

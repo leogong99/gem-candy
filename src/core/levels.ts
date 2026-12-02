@@ -48,8 +48,8 @@ export function bossSpecFor(n: number): BossSpec | undefined {
   return { kind, chapter, every: 8, cage: 2 + (d > 0.5 ? 1 : 0) };
 }
 
-/** 开局送的特殊球数:前 4 关不送(先学基本玩法),之后越往后越多,最多 4 颗。 */
-export const startSpecialsFor = (n: number) => (n < 5 ? 0 : Math.min(4, 1 + Math.floor((n - 5) / 8)));
+/** 开局最多送几颗特殊球:前 20 关不送,之后最多 2 颗,36 关起最多 3 颗,61 关起最多 4 颗。实际送几颗每局随机(1 到上限)。 */
+export const startSpecialsFor = (n: number) => (n <= 20 ? 0 : n <= 35 ? 2 : n <= 60 ? 3 : 4);
 
 export function getLevel(n: number): LevelConfig {
   const bossSpec = bossSpecFor(n);

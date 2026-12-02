@@ -30,7 +30,7 @@ export interface LevelConfig {
   stars?: number;
   /** 开局随机放若干炸弹,每个 fuse 步后爆炸 */
   bombs?: { count: number; fuse: number };
-  /** 开局随机送几颗特殊球(条纹球为主,偶尔爆破球/彩色球),给卡关的玩家一点帮助 */
+  /** 开局最多送几颗特殊球,实际数量每局随机 1~上限(条纹球为主,偶尔爆破球/彩色球),给卡关的玩家一点帮助 */
   startSpecials?: number;
   /** 开局随机放若干石块 */
   rocks?: number;
@@ -125,7 +125,7 @@ export class Game {
     if (config.rocks) this.placeRocks(config.rocks);
     if (config.stars) this.tagRandom('star', config.stars, 1);
     if (config.bombs) this.tagRandom('fuse', config.bombs.count, config.bombs.fuse);
-    if (config.startSpecials) this.placeStartSpecials(config.startSpecials);
+    if (config.startSpecials) this.placeStartSpecials(1 + randInt(this.rng, config.startSpecials));
     if (config.monster) {
       const { hp, every, boss } = config.monster;
       this.monster = { pos: pickMonsterSpot(this.board, this.rng), hp, maxHp: hp, every, countdown: every, radius: boss ? 2 : 1, boss };
