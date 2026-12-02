@@ -339,6 +339,7 @@ function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activ
     const st = sx === Special.Rainbow ? y : x;
     const type = getCell(b, st);
     const changed: { pos: Pos; special: number }[] = [];
+    const stripes: Pos[] = [st];
     let n = 0;
     for (let i = 0; i < b.cells.length; i++) {
       if (b.cells[i] !== type || b.specials[i] !== Special.None || i === idx(b, st.r, st.c)) continue;
@@ -347,10 +348,13 @@ function forcedActivations(b: Board, x: Pos, y: Pos, events: GameEvent[]): Activ
       b.specials[i] = sp;
       const pos = { r: Math.floor(i / b.cols), c: i % b.cols };
       changed.push({ pos, special: sp });
+      stripes.push(pos);
     }
     events.push({ kind: 'convert', origin: rb, cells: changed });
-    // 彩色球先发动:全盘同色的球(已经变成条纹球/爆破球)先一起被清掉,它们再依次连锁发动
-    return [{ origin: rb, special: Special.Rainbow, type }];
+    return [
+      { origin: rb, special: Special.None, type: -1 },
+      ...stripes.map((pos) => ({ origin: pos, special: b.specials[idx(b, pos.r, pos.c)], type: -1, force: true })),
+    ];
   }
   if (sx === Special.Rainbow) return [{ origin: x, special: sx, type: getCell(b, y) }];
   if (sy === Special.Rainbow) return [{ origin: y, special: sy, type: getCell(b, x) }];

@@ -518,22 +518,20 @@ describe('特殊球连锁', () => {
     }
     expect(cleared.size).toBeGreaterThanOrEqual(same);
   });
-  it('彩色球和条纹球互换:第一件事是清掉全盘和条纹球同色的球', () => {
-    const b = make(['01201', '10120', '21012', '02102', '10201']);
-    b.specials[2 * 5 + 1] = Special.StripeRow; // 颜色 1
-    b.specials[2 * 5 + 2] = Special.Rainbow;
+  it('换到普通球:清掉那颗球的颜色,即使这颗球同时和另外两颗连成三个', () => {
+    // 彩色球在 (2,2),和下面 (3,2) 的球 1 互换后,球 1 落到 (2,2),与 (2,0)(2,1) 连成 1-1-1
+    const b = make(['02020', '20202', '11001', '02120', '20202']);
     b.cells[2 * 5 + 2] = RAINBOW_TYPE;
+    b.specials[2 * 5 + 2] = Special.Rainbow;
     const ones: number[] = [];
     b.cells.forEach((v, i) => v === 1 && ones.push(i));
-    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
-    const first = ev.find((e) => e.kind === 'blast');
-    expect(first && first.kind === 'blast' && first.special).toBe(Special.Rainbow);
-    if (first && first.kind === 'blast') expect(first.type).toBe(1);
+    const ev = playMove(b, { r: 2, c: 2 }, { r: 3, c: 2 }, createRng(1));
     const cleared = new Set<number>();
     for (const e of ev) {
       if (e.kind === 'fall') break;
       if (e.kind === 'blast' || e.kind === 'match') e.cells.forEach((p) => cleared.add(p.r * 5 + p.c));
     }
+    expect(ev.some((e) => e.kind === 'blast' && e.special === Special.Rainbow)).toBe(true);
     for (const i of ones) expect(cleared.has(i)).toBe(true);
   });
 });
