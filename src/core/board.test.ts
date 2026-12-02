@@ -500,4 +500,22 @@ describe('特殊球连锁', () => {
     expect(b.specials[2 * 5 + 4]).toBe(Special.StripeCol);
     expect(b.ice[2 * 5 + 4]).toBe(1);
   });
+  it('彩色球被条纹球扫到会发动,清掉全盘和这颗条纹球同色的球', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow; // 颜色 2
+    b.specials[2 * 5 + 3] = Special.Rainbow;
+    b.cells[2 * 5 + 3] = RAINBOW_TYPE;
+    const same = b.cells.filter((v, i) => v === 2 && i !== 2 * 5 + 0).length;
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 0 });
+    const rb = ev.find((e) => e.kind === 'blast' && e.special === Special.Rainbow);
+    expect(rb).toBeTruthy();
+    if (rb && rb.kind === 'blast') expect(rb.type).toBe(2);
+    // 所有颜色 2 的球都被清掉(之后会掉落补新球,所以看 blast 事件的格子总数)
+    const cleared = new Set<string>();
+    for (const e of ev) {
+      if (e.kind === 'fall' || e.kind === 'spawn') break;
+      if (e.kind === 'blast') e.cells.forEach((p) => cleared.add(`${p.r},${p.c}`));
+    }
+    expect(cleared.size).toBeGreaterThanOrEqual(same);
+  });
 });

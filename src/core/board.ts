@@ -442,6 +442,9 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
         // 冰封的特殊球只有冰壳真正碎掉(最后一层)才发动;只是掉一层冰的话球还在,不发动
         if (isCharged(b.specials[i]) && !activated.has(i) && b.ice[i] <= 1) {
           queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: b.specials[i], type: -1 });
+        } else if (b.specials[i] === Special.Rainbow && !activated.has(i) && b.ice[i] <= 1 && b.cells[oi] >= 0) {
+          // 彩色球被条纹球/爆破球扫到:发动,清掉全盘和"扫到它的那颗球"同色的球
+          queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: Special.Rainbow, type: b.cells[oi] });
         }
       }
       events.push({
