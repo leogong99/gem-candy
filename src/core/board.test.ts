@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapse, createBoard, findMatches, hasMoves, isValidSwap, playMove, shuffleUntilPlayable, findHint } from './board';
+import { collapse, createBoard, hammerCell, findMatches, hasMoves, isValidSwap, playMove, shuffleUntilPlayable, findHint } from './board';
 import { createRng } from './rng';
 import { EMPTY, RAINBOW_TYPE, Special, type Board, type GameEvent } from './types';
 
@@ -469,5 +469,35 @@ describe('爆破球', () => {
     const bursts = blasts(ev).filter((e) => e.special === Special.Burst);
     expect(bursts.length).toBeGreaterThan(1);
     void type;
+  });
+});
+
+describe('特殊球连锁', () => {
+  it('锤子砸条纹球,整行照样被清', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 2] = Special.StripeRow;
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 2 });
+    const blast = ev.find((e) => e.kind === 'blast');
+    expect(blast && blast.kind === 'blast' && blast.special).toBe(Special.StripeRow);
+  });
+  it('条纹球的线上还有别的条纹球,会接着发动', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow;
+    b.specials[2 * 5 + 4] = Special.StripeCol;
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 0 });
+    const origins = ev.flatMap((e) => (e.kind === 'blast' ? [`${e.origin.r},${e.origin.c}`] : []));
+    expect(origins).toContain('2,0');
+    expect(origins).toContain('2,4');
+  });
+  it('冰封的条纹球被打到只掉冰,不发动;最后一层碎了才发动', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow;
+    b.specials[2 * 5 + 4] = Special.StripeCol;
+    b.ice[2 * 5 + 4] = 2;
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 0 });
+    const origins = ev.flatMap((e) => (e.kind === 'blast' ? [`${e.origin.r},${e.origin.c}`] : []));
+    expect(origins).not.toContain('2,4');
+    expect(b.specials[2 * 5 + 4]).toBe(Special.StripeCol);
+    expect(b.ice[2 * 5 + 4]).toBe(1);
   });
 });

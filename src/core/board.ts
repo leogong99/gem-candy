@@ -403,13 +403,13 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
         const ci = idx(b, cr.pos.r, cr.pos.c);
         keep.add(ci);
         creates.push({ idx: ci, type: cr.type, special: cr.special });
-        if (isCharged(b.specials[ci])) queue.push({ origin: cr.pos, special: b.specials[ci], type: -1 });
+        if (isCharged(b.specials[ci]) && b.ice[ci] <= 1) queue.push({ origin: cr.pos, special: b.specials[ci], type: -1 });
         cells = g.cells.filter((p) => idx(b, p.r, p.c) !== ci);
       }
       for (const p of cells) {
         const i = idx(b, p.r, p.c);
         cleared.add(i);
-        if (isCharged(b.specials[i])) queue.push({ origin: p, special: b.specials[i], type: -1 });
+        if (isCharged(b.specials[i]) && b.ice[i] <= 1) queue.push({ origin: p, special: b.specials[i], type: -1 });
       }
       events.push({ kind: 'match', cells, type: g.type, combo, points: cells.length * 10 * combo, create: cr ?? undefined });
     }
@@ -439,7 +439,8 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       const fresh = [...new Set(targets)].filter((i) => isPresent(b.cells[i]) && !cleared.has(i) && !keep.has(i));
       for (const i of fresh) {
         cleared.add(i);
-        if (isCharged(b.specials[i]) && !activated.has(i)) {
+        // 冰封的特殊球只有冰壳真正碎掉(最后一层)才发动;只是掉一层冰的话球还在,不发动
+        if (isCharged(b.specials[i]) && !activated.has(i) && b.ice[i] <= 1) {
           queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: b.specials[i], type: -1 });
         }
       }
@@ -539,7 +540,9 @@ export function hammerCell(b: Board, rng: Rng, pos: Pos): GameEvent[] {
   const events: GameEvent[] = [];
   const i = idx(b, pos.r, pos.c);
   if (!isPresent(b.cells[i])) return events;
-  resolve(b, rng, events, null, [{ origin: pos, special: Special.None, type: -1 }]);
+  // 砸到条纹球/爆破球,它照样发动(和被消到一样);冰封的特殊球只掉一层冰,不发动
+  const sp = isCharged(b.specials[i]) && b.ice[i] <= 1 ? b.specials[i] : Special.None;
+  resolve(b, rng, events, null, [{ origin: pos, special: sp, type: -1 }]);
   return events;
 }
 
