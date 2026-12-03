@@ -55,6 +55,11 @@ export class Tally {
         if (g.kind === 'make' && e.create) this.progress[i] += 1;
         if (g.kind === 'ice') this.progress[i] += e.thawed?.length ?? 0;
       });
+    } else if (e.kind === 'convert') {
+      // 彩色球 + 条纹/爆破球:每个变出来的特殊球都算"制造"
+      this.goals.forEach((g, i) => {
+        if (g.kind === 'make') this.progress[i] += e.cells.length;
+      });
     } else if (e.kind === 'bomb-defuse') {
       this.score += e.cells.length * 50;
       this.goals.forEach((g, i) => {

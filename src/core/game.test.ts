@@ -108,6 +108,20 @@ describe('Tally', () => {
   });
 });
 
+describe('制造特殊球目标', () => {
+  it('三消生成的特殊球算一个;彩色球+条纹球互换变出来的每个条纹球也都算', () => {
+    const t = new Tally([{ kind: 'make', target: 8 }]);
+    t.apply({ kind: 'match', cells: [{ r: 0, c: 0 }], type: 1, points: 0, combo: 1, create: { pos: { r: 0, c: 0 }, special: 1 } } as never);
+    expect(t.progress[0]).toBe(1);
+    const cells = [0, 1, 2, 3, 4].map((c) => ({ pos: { r: 1, c }, special: 1 }));
+    t.apply({ kind: 'convert', origin: { r: 0, c: 0 }, cells });
+    expect(t.progress[0]).toBe(6);
+    expect(t.done(0)).toBe(false);
+    t.apply({ kind: 'convert', origin: { r: 0, c: 0 }, cells: cells.slice(0, 2) });
+    expect(t.done(0)).toBe(true);
+  });
+});
+
 describe('关卡生成', () => {
   it('前 120 关都能生成,开局合法,目标合理,种子不重复', () => {
     const seeds = new Set<number>();
