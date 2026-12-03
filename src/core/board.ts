@@ -392,6 +392,15 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     const evStart = events.length;
     const cleared = new Set<number>();
     const keep = new Set<number>(); // 本轮要变成特殊球的格子,不能被清掉
+    // 冰:本轮每个冰封球被"打到"的次数。三消算一次,每个特殊球(包括被连锁二次触发的)扫过也各算一次
+    const iceHits = new Map<number, number>();
+    // 记一次命中;返回这一击之后冰壳是不是碎了(没有冰当然算碎)
+    const hitIce = (i: number): boolean => {
+      if (b.ice[i] <= 0) return true;
+      const n = (iceHits.get(i) ?? 0) + 1;
+      iceHits.set(i, n);
+      return n >= b.ice[i];
+    };
     const creates: { idx: number; type: number; special: number }[] = [];
 
     for (const g of groups) {
@@ -407,7 +416,8 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       for (const p of cells) {
         const i = idx(b, p.r, p.c);
         cleared.add(i);
-        if (isCharged(b.specials[i]) && b.ice[i] <= 1) queue.push({ origin: p, special: b.specials[i], type: -1 });
+        const broke = hitIce(i);
+        if (isCharged(b.specials[i]) && broke) queue.push({ origin: p, special: b.specials[i], type: -1 });
       }
       events.push({ kind: 'match', cells, type: g.type, combo, points: cells.length * 10 * combo, create: cr ?? undefined });
     }
@@ -434,13 +444,22 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
       } else {
         for (let r = 0; r < b.rows; r++) targets.push(idx(b, r, a.origin.c));
       }
-      const fresh = [...new Set(targets)].filter((i) => isPresent(b.cells[i]) && !cleared.has(i) && !keep.has(i));
-      for (const i of fresh) {
-        cleared.add(i);
-        // 冰封的特殊球只有冰壳真正碎掉(最后一层)才发动;只是掉一层冰的话球还在,不发动
-        if (isCharged(b.specials[i]) && !activated.has(i) && b.ice[i] <= 1) {
+      const swept = [...new Set(targets)].filter((i) => isPresent(b.cells[i]) && !keep.has(i));
+      const fresh: number[] = [];
+      for (const i of swept) {
+        const first = !cleared.has(i);
+        if (first) {
+          fresh.push(i);
+          cleared.add(i);
+        } else if (i === oi || b.ice[i] <= 0 || (iceHits.get(i) ?? 0) >= b.ice[i]) {
+          continue; // 本轮已经清过了,而且不是还没碎的冰封球:没什么可再算的
+        }
+        // 这一道扫荡打到了它:冰封的球掉一层冰,冰壳真碎了才算清掉
+        const broke = hitIce(i);
+        // 冰封的特殊球只有冰壳真正碎掉才发动;只是掉一层冰的话球还在,不发动
+        if (isCharged(b.specials[i]) && !activated.has(i) && broke) {
           queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: b.specials[i], type: -1 });
-        } else if (b.specials[i] === Special.Rainbow && !activated.has(i) && b.ice[i] <= 1 && b.cells[oi] >= 0) {
+        } else if (b.specials[i] === Special.Rainbow && !activated.has(i) && broke && b.cells[oi] >= 0) {
           // 彩色球被条纹球/爆破球扫到:发动,清掉全盘和"扫到它的那颗球"同色的球
           queue.push({ origin: { r: Math.floor(i / b.cols), c: i % b.cols }, special: Special.Rainbow, type: b.cells[oi] });
         }
@@ -461,12 +480,14 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     const hit = new Map<number, number>(); // 格子 → 剩余冰层
     const thaw = new Set<number>();
     for (const i of cleared) {
-      if (b.ice[i] > 1) {
-        b.ice[i]--;
-        hit.set(i, b.ice[i]);
-      } else if (b.ice[i] === 1) {
+      if (b.ice[i] <= 0) continue;
+      const n = iceHits.get(i) ?? 1;
+      if (n >= b.ice[i]) {
         b.ice[i] = 0;
         thaw.add(i);
+      } else {
+        b.ice[i] -= n;
+        hit.set(i, b.ice[i]);
       }
     }
     for (const i of hit.keys()) cleared.delete(i);

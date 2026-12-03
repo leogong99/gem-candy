@@ -513,6 +513,31 @@ describe('特殊球连锁', () => {
     expect(b.specials[2 * 5 + 4]).toBe(Special.StripeCol);
     expect(b.ice[2 * 5 + 4]).toBe(1);
   });
+  it('同一轮里被两个特殊球先后扫到的冰封球,每被扫一次掉一层冰(二次触发的也算)', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow; // 被锤子砸中,第一次发动
+    b.specials[2 * 5 + 1] = Special.StripeRow; // 被第一道线扫到,二次触发,同样扫整行
+    b.ice[2 * 5 + 3] = 3; // 在这一行上的冰封球
+    hammerCell(b, createRng(1), { r: 2, c: 0 });
+    expect(b.ice[2 * 5 + 3]).toBe(1); // 两道线各掉一层:3 → 1
+  });
+  it('冰封球被一轮里的多次扫荡打光冰壳,就算碎了:冰封的条纹球也跟着发动', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow;
+    b.specials[2 * 5 + 1] = Special.StripeRow;
+    b.specials[2 * 5 + 3] = Special.StripeCol;
+    b.ice[2 * 5 + 3] = 2; // 两道线刚好打碎
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 0 });
+    const origins = ev.flatMap((e) => (e.kind === 'blast' ? [`${e.origin.r},${e.origin.c}`] : []));
+    expect(origins).toContain('2,3');
+  });
+  it('只被扫到一次的冰封球仍然只掉一层', () => {
+    const b = make(['01201', '10120', '21012', '02102', '10201']);
+    b.specials[2 * 5 + 0] = Special.StripeRow;
+    b.ice[2 * 5 + 3] = 3;
+    hammerCell(b, createRng(1), { r: 2, c: 0 });
+    expect(b.ice[2 * 5 + 3]).toBe(2);
+  });
   it('彩色球被条纹球扫到会发动,清掉全盘和这颗条纹球同色的球', () => {
     const b = make(['01201', '10120', '21012', '02102', '10201']);
     b.specials[2 * 5 + 0] = Special.StripeRow; // 颜色 2
@@ -546,5 +571,151 @@ describe('特殊球连锁', () => {
     }
     expect(ev.some((e) => e.kind === 'blast' && e.special === Special.Rainbow)).toBe(true);
     for (const i of ones) expect(cleared.has(i)).toBe(true);
+  });
+});
+
+describe('冰 × 特殊球 进阶用例', () => {
+  const G = () => make(['01201', '10120', '21012', '02102', '10201']);
+  const at = (r: number, c: number) => r * 5 + c;
+  type Hit = { left: number } | { thawed: true } | null;
+  /** 这一手之后,某个格子(第一次被清到时)的冰状态:剩几层 / 碎了 / 没被打到 */
+  const iceOf = (ev: GameEvent[], r: number, c: number): Hit => {
+    for (const e of ev) {
+      if (e.kind !== 'match' && e.kind !== 'blast') continue;
+      if (e.combo > 1) continue; // 只看第 1 轮;后面补进来的球再连消是另一回事
+      const f = e.frozen?.find((x) => x.pos.r === r && x.pos.c === c);
+      if (f) return { left: f.left };
+      if (e.thawed?.some((p) => p.r === r && p.c === c)) return { thawed: true };
+    }
+    return null;
+  };
+
+  it('两个条纹球互换:横线和竖线都扫到的冰封球掉两层;只被一道线扫到的掉一层', () => {
+    const b = G();
+    b.specials[at(2, 1)] = Special.StripeRow;
+    b.specials[at(2, 2)] = Special.StripeCol;
+    b.ice[at(2, 4)] = 3; // 只在横线上
+    b.ice[at(0, 2)] = 3; // 只在竖线上
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
+    expect(iceOf(ev, 2, 4)).toEqual({ left: 2 });
+    expect(iceOf(ev, 0, 2)).toEqual({ left: 2 });
+  });
+
+  it('爆破球 + 条纹球互换(3 行 + 3 列):行列交叉处的冰封球被两道线扫到,掉两层', () => {
+    const b = G();
+    b.specials[at(2, 1)] = Special.Burst;
+    b.specials[at(2, 2)] = Special.StripeRow;
+    b.ice[at(1, 1)] = 3; // 第 1 行和第 1 列的交叉处
+    b.ice[at(0, 1)] = 3; // 只在第 1 列上
+    b.ice[at(4, 4)] = 3; // 不在任何一道线上
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
+    expect(iceOf(ev, 1, 1)).toEqual({ left: 1 });
+    expect(iceOf(ev, 0, 1)).toEqual({ left: 2 });
+    expect(iceOf(ev, 4, 4)).toBeNull();
+  });
+
+  it('冰壳层数不够扛两道线:交叉处的冰封球直接碎掉,算解冻', () => {
+    const b = G();
+    b.specials[at(2, 1)] = Special.Burst;
+    b.specials[at(2, 2)] = Special.StripeRow;
+    b.ice[at(1, 1)] = 2;
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
+    expect(iceOf(ev, 1, 1)).toEqual({ thawed: true });
+  });
+
+  it('彩色球 + 条纹球互换:变出来的每个条纹球(二次触发)扫过冰封球,都各掉一层', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const b = G();
+      b.specials[at(2, 0)] = Special.StripeRow; // 颜色 2 的条纹球
+      b.specials[at(2, 1)] = Special.Rainbow;
+      b.cells[at(2, 1)] = RAINBOW_TYPE;
+      // 在一个不是颜色 2 的位置放一个冰封球
+      const fr = [0, 1, 2, 3, 4].map((c) => [4, c]).find(([r, c]) => b.cells[at(r, c)] !== 2 && b.cells[at(r, c)] >= 0)!;
+      b.ice[at(fr[0], fr[1])] = 4;
+      const ev = playMove(b, { r: 2, c: 0 }, { r: 2, c: 1 }, createRng(seed));
+      const conv = ev.find((e) => e.kind === 'convert');
+      expect(conv).toBeTruthy();
+      if (!conv || conv.kind !== 'convert') continue;
+      // 所有会发动的条纹球:原来那颗 + 每个变出来的
+      const beams = [{ r: 2, c: 0, sp: Special.StripeRow }, ...conv.cells.map((x) => ({ r: x.pos.r, c: x.pos.c, sp: x.special }))];
+      const crossing = beams.filter((x) => (x.sp === Special.StripeRow ? x.r === fr[0] : x.c === fr[1])).length;
+      const got = iceOf(ev, fr[0], fr[1]);
+      if (crossing === 0) expect(got).toBeNull();
+      else if (crossing >= 4) expect(got).toEqual({ thawed: true });
+      else expect(got).toEqual({ left: 4 - crossing });
+    }
+  });
+
+  it('彩色球 + 彩色球:全盘都被清到一次,冰封球各掉一层', () => {
+    const b = G();
+    b.specials[at(2, 1)] = Special.Rainbow;
+    b.cells[at(2, 1)] = RAINBOW_TYPE;
+    b.specials[at(2, 2)] = Special.Rainbow;
+    b.cells[at(2, 2)] = RAINBOW_TYPE;
+    b.ice[at(0, 0)] = 3;
+    b.ice[at(4, 4)] = 1;
+    const ev = playMove(b, { r: 2, c: 1 }, { r: 2, c: 2 }, createRng(1));
+    expect(iceOf(ev, 0, 0)).toEqual({ left: 2 });
+    expect(iceOf(ev, 4, 4)).toEqual({ thawed: true });
+  });
+
+  it('连锁碎冰:冰封的条纹球被前面的线扫到碎了,会接着发动,它的线再去打别的冰', () => {
+    const b = G();
+    b.specials[at(2, 0)] = Special.StripeRow;
+    b.specials[at(2, 3)] = Special.StripeCol;
+    b.ice[at(2, 3)] = 1; // 最后一层:被第一道线扫到就碎、就发动
+    b.ice[at(0, 3)] = 3; // 在它的竖线上
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 0 });
+    const origins = ev.flatMap((e) => (e.kind === 'blast' ? [`${e.origin.r},${e.origin.c}`] : []));
+    expect(origins).toContain('2,3');
+    expect(iceOf(ev, 0, 3)).toEqual({ left: 2 });
+  });
+
+  it('三消 + 特殊球的线同时打到同一个冰封球:三消算一次,线算一次', () => {
+    const b = make(['00012', '12301', '23120', '31203', '20312']);
+    b.specials[at(1, 0)] = Special.StripeRow; // 稍后被砸,扫第 1 行
+    b.ice[at(0, 1)] = 3; // 在第 0 行的三连(0,0,0)里;不在第 1 行
+    b.ice[at(1, 3)] = 3; // 在第 1 行上
+    const ev = hammerCell(b, createRng(1), { r: 1, c: 0 });
+    expect(iceOf(ev, 1, 3)).toEqual({ left: 2 });
+  });
+
+  it('锤子砸一个冰封球只算一击,不会因为"自己是起点"多算', () => {
+    const b = G();
+    b.specials[at(2, 2)] = Special.StripeRow;
+    b.ice[at(2, 2)] = 3;
+    const ev = hammerCell(b, createRng(1), { r: 2, c: 2 });
+    expect(b.ice[at(2, 2)]).toBe(2);
+    expect(ev.some((e) => e.kind === 'blast' && e.special === Special.StripeRow)).toBe(false);
+  });
+
+  it('模糊测试:随机冰 + 随机特殊球 + 随机合法走棋,冰层永远不会变多、不会为负,冰不会长在空格上', () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      const rng = createRng(seed);
+      const b = createBoard(rng, 7, 7, 5);
+      for (let k = 0; k < 10; k++) b.ice[Math.floor(rng() * 49)] = 1 + Math.floor(rng() * 3);
+      for (let k = 0; k < 6; k++) {
+        const i = Math.floor(rng() * 49);
+        if (b.cells[i] >= 0) b.specials[i] = [Special.StripeRow, Special.StripeCol, Special.Burst, Special.Rainbow][Math.floor(rng() * 4)];
+        if (b.specials[i] === Special.Rainbow) b.cells[i] = RAINBOW_TYPE;
+      }
+      for (let step = 0; step < 6; step++) {
+        const moves: [number, number, number, number][] = [];
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+          if (c < 6 && isValidSwap(b, { r, c }, { r, c: c + 1 })) moves.push([r, c, r, c + 1]);
+          if (r < 6 && isValidSwap(b, { r, c }, { r: r + 1, c })) moves.push([r, c, r + 1, c]);
+        }
+        if (!moves.length) break;
+        const [r1, c1, r2, c2] = moves[Math.floor(rng() * moves.length)];
+        const before = b.ice.reduce((a, x) => a + x, 0);
+        playMove(b, { r: r1, c: c1 }, { r: r2, c: c2 }, rng);
+        const after = b.ice.reduce((a, x) => a + x, 0);
+        expect(after).toBeLessThanOrEqual(before);
+        for (let i = 0; i < b.ice.length; i++) {
+          expect(b.ice[i]).toBeGreaterThanOrEqual(0);
+          if (b.ice[i] > 0) expect([EMPTY, -3]).not.toContain(b.cells[i]); // 冰不会长在空格/洞上(彩色球的类型是负数,但它是真球)
+        }
+      }
+    }
   });
 });
