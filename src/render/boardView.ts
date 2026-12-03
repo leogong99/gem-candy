@@ -164,6 +164,13 @@ export class BoardView {
     }
   }
 
+  /** 格子 → 屏幕坐标(自动化测试用)。 */
+  cellToClient(r: number, c: number): { x: number; y: number } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const v = this.cellPos(r, c).clone().project(this.camera);
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
   /** 屏幕坐标 → 格子,点在棋盘外返回 null。 */
   pickCell(clientX: number, clientY: number): Pos | null {
     const rect = this.renderer.domElement.getBoundingClientRect();

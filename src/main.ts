@@ -20,6 +20,16 @@ let busy = false;
 let started = false;
 const stage = new BossStage(document.getElementById('boss')!);
 let selected: Pos | null = null;
+if (params.has('test')) {
+  // 自动化测试钩子:只在 ?test=1 时暴露
+  (window as unknown as Record<string, unknown>).__gc = {
+    view,
+    get game() { return game; },
+    get busy() { return busy; },
+    get started() { return started; },
+    get selected() { return selected; },
+  };
+}
 let levelNo = params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadUnlocked();
 
 const same = (a: Pos, b: Pos) => a.r === b.r && a.c === b.c;
@@ -492,7 +502,9 @@ const canPlay = () => started && !busy && game.status === 'playing';
 
 canvas.addEventListener('pointerdown', (ev) => {
   unlockAudio();
+  start = null; // 上一次没收到 pointerup(比如拖出画布)留下的残局,一律作废
   if (!canPlay()) return;
+  try { canvas.setPointerCapture(ev.pointerId); } catch { /* 合成事件没有活动指针 */ }
   const cell = view.pickCell(ev.clientX, ev.clientY);
   if (!cell) return;
   if (hammerMode) {
@@ -516,6 +528,8 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 canvas.addEventListener('pointermove', (ev) => {
   if (!start || !canPlay()) return;
+  if (ev.pointerType === 'mouse' && ev.buttons === 0) { start = null; return; } // 鼠标已经松开了,别再当拖动
+
   const dx = ev.clientX - start.x;
   const dy = ev.clientY - start.y;
   if (Math.hypot(dx, dy) < 22) return;
@@ -528,6 +542,7 @@ canvas.addEventListener('pointermove', (ev) => {
   void attempt(from, t);
 });
 
+canvas.addEventListener('pointercancel', () => { start = null; });
 canvas.addEventListener('pointerup', () => {
   if (!start || !canPlay()) {
     start = null;
