@@ -308,6 +308,14 @@ describe('冰封球', () => {
     expect(m && m.kind === 'match' ? m.frozen?.length : 0).toBe(2);
     expect(m && m.kind === 'match' ? m.thawed?.length : 0).toBe(1);
   });
+  it('边缘的球不能往棋盘外换', () => {
+    const b = make(['012', '120', '201']);
+    expect(isValidSwap(b, { r: 1, c: 0 }, { r: 1, c: -1 })).toBe(false);
+    expect(isValidSwap(b, { r: 0, c: 2 }, { r: 0, c: 3 })).toBe(false);
+    expect(isValidSwap(b, { r: 0, c: 0 }, { r: -1, c: 0 })).toBe(false);
+    expect(isValidSwap(b, { r: 2, c: 1 }, { r: 3, c: 1 })).toBe(false);
+    expect(playMove(b, { r: 1, c: 0 }, { r: 1, c: -1 }, createRng(1))[0].kind).toBe('invalid-swap');
+  });
   it('冰跟着球一起下落', () => {
     const b = make(['0', '.', '2']);
     b.cells[2] = 2;

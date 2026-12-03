@@ -143,6 +143,7 @@ export class BoardView {
   }
 
   meshAt(r: number, c: number) {
+    if (r < 0 || c < 0 || r >= this.rows || c >= this.cols) return undefined; // 越界不要串到别的行
     return this.meshes[this.idx(r, c)];
   }
 
@@ -319,22 +320,24 @@ export class BoardView {
   }
 
   private async animInvalid(a: Pos, b: Pos) {
-    const ma = this.meshAt(a.r, a.c)!;
-    const mb = this.meshAt(b.r, b.c)!;
+    const ma = this.meshAt(a.r, a.c);
+    const mb = this.meshAt(b.r, b.c);
+    if (!ma) return;
     ma.scale.setScalar(1);
     const pa = this.cellPos(a.r, a.c);
-    const pb = this.cellPos(b.r, b.c);
+    const pb = mb ? this.cellPos(b.r, b.c) : pa;
     await this.tweens.add(
       260,
       (t) => {
         const k = Math.sin(Math.PI * t) * 0.35; // 去一小段再回来
         ma.position.lerpVectors(pa, pb, k);
-        mb.position.lerpVectors(pb, pa, k);
-        ma.rotation.z = mb.rotation.z = Math.sin(t * Math.PI * 4) * 0.15 * (1 - t);
+        mb?.position.lerpVectors(pb, pa, k);
+        ma.rotation.z = (mb ?? ma).rotation.z = Math.sin(t * Math.PI * 4) * 0.15 * (1 - t);
       },
       ease.linear,
     );
-    ma.rotation.z = mb.rotation.z = 0;
+    ma.rotation.z = 0;
+    if (mb) mb.rotation.z = 0;
   }
 
   private async animMatch(batch: Extract<GameEvent, { kind: 'match' }>[]) {

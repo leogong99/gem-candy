@@ -125,6 +125,8 @@ function swapCells(b: Board, x: Pos, y: Pos) {
 
 /** 能不能这样换:相邻,且(涉及彩色球,或换完能成三连)。条纹球和普通球一样,必须连成三个才能消。不改动棋盘。 */
 export function isValidSwap(b: Board, x: Pos, y: Pos): boolean {
+  const inside = (p: Pos) => p.r >= 0 && p.c >= 0 && p.r < b.rows && p.c < b.cols;
+  if (!inside(x) || !inside(y)) return false; // 越界的格子 idx 会串到相邻行,球就被换到棋盘外面去了
   if (!areAdjacent(x, y)) return false;
   const i = idx(b, x.r, x.c);
   const j = idx(b, y.r, y.c);
