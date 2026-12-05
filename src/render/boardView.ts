@@ -6,7 +6,7 @@ import { feedback } from '../feedback';
 import { Backdrop } from './backdrop';
 import { bombBadge, fairyBadge, iceBadge, starBadge, type Badge } from './badge';
 import { MonsterView } from './monsterView';
-import { burst, floatText, ring } from './effects';
+import { bolt, burst, floatText, glow, ring, updateEffects } from './effects';
 import { createGemGeometries, createGemMaterials, createIceAssets, createRainbowGeometry, createRainbowMaterial, createBurstMark, createStripeBars, GEM_COLORS, ICE_COLOR } from './gems';
 import { Tweens, ease } from './tween';
 import { inArea, type Monster } from '../core/monster';
@@ -150,6 +150,7 @@ export class BoardView {
   /** 每帧调用:推进动画,宝石轻轻摇摆。 */
   update(dtMs: number, timeMs: number) {
     this.tweens.update(dtMs);
+    updateEffects(dtMs);
     this.monsterView?.update(timeMs);
     this.backdrop.update(timeMs);
     for (const m of this.meshes) {
@@ -382,6 +383,8 @@ export class BoardView {
       }
       // 飘起来的得分
       const at = this.cellPos(cr, cc);
+      glow(this.root, this.tweens, at, GEM_COLORS[g.type], 3 + g.cells.length * 0.5 + g.combo, 480);
+      if (g.cells.length >= 4 || g.combo >= 2) ring(this.root, this.tweens, at, 0xffffff, 1.6 + g.cells.length * 0.3);
       const hot = g.combo >= 3 || g.cells.length >= 5;
       void floatText(this.root, this.tweens, at, `+${g.points}`, hot ? '#ff3b6b' : '#7c5cff', hot ? 1.3 : 1.0);
     }
@@ -535,6 +538,7 @@ export class BoardView {
       );
       // 3) 发射瞬间:起点大冲击波 + 金色火花,全屏闪光
       void this.tweens.wait(CHARGE).then(() => {
+        glow(root, this.tweens, o, 0xbfeaff, 7, 550);
         ring(root, this.tweens, o, 0xffd34d, 2.6);
         ring(root, this.tweens, o, 0xffffff, 1.6);
         burst(root, this.tweens, o, 0xffd34d, 40, 2.2);
@@ -569,6 +573,7 @@ export class BoardView {
       }
       if (src) jobs.push(this.tweens.add(170, (t) => src.scale.setScalar(1 + 0.3 * Math.sin(t * Math.PI * 2.5) * t + 0.2 * t)));
       void this.tweens.wait(170).then(() => {
+        glow(root, this.tweens, o, 0xfff1c0, 9 + reach, 600);
         ring(root, this.tweens, o, 0xff8a3d, reach + 1.2);
         ring(root, this.tweens, o, 0xffe08a, reach + 0.4);
         ring(root, this.tweens, o, 0xffffff, 1.4);
@@ -580,30 +585,14 @@ export class BoardView {
       });
     } else {
       // 彩色球:从球心向每个目标放出闪电
+      glow(this.root, this.tweens, o, 0xffffff, 6, 520);
+      ring(this.root, this.tweens, o, 0xffffff, 2.4);
       const targets = e.cells.map((p) => ({ p, m: this.meshes[this.idx(p.r, p.c)] }));
       for (const tg of targets) {
         const to = this.cellPos(tg.p.r, tg.p.c);
         const color = tg.m && tg.m.userData.type >= 0 ? GEM_COLORS[tg.m.userData.type] : 0xffffff;
-        const pts: THREE.Vector3[] = [];
-        const n = 8;
-        for (let k = 0; k <= n; k++) {
-          const v = o.clone().lerp(to, k / n);
-          if (k > 0 && k < n) v.add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.4));
-          else v.z = 0.4;
-          pts.push(v);
-        }
-        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false });
-        const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.07, 6), mat);
-        this.root.add(line);
-        jobs.push(
-          this.tweens
-            .add(420, (t) => (mat.opacity = 1 - t))
-            .then(() => {
-              line.removeFromParent();
-              line.geometry.dispose();
-              mat.dispose();
-            }),
-        );
+        bolt(this.root, this.tweens, o, to, color, 420);
+        jobs.push(this.tweens.wait(420));
       }
     }
 
@@ -904,6 +893,7 @@ export class BoardView {
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.backdrop.layout(this.camera);
+    updateEffects(0, (h * this.renderer.getPixelRatio()) / (2 * t));
   }
 
   render() {
