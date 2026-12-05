@@ -505,13 +505,16 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     }
 
     // 奖励宝石、炸弹:被消掉就收取/拆除
-    const gotStar = [...cleared].filter((i) => b.star[i] === 1);
-    const gotFairy = [...cleared].filter((i) => b.star[i] === 2);
-    const gotBomb = [...cleared].filter((i) => b.fuse[i] > 0);
+    // 三消生成特殊球的那一格不会被清掉(它要变成特殊球),但它本来也是被消到的一员:
+    // 上面的炸弹、宝石、石头同样要生效,否则会留下"看不见却还在倒计时"的幽灵炸弹
+    const hitCells = [...cleared, ...creates.map((cr) => cr.idx)];
+    const gotStar = hitCells.filter((i) => b.star[i] === 1);
+    const gotFairy = hitCells.filter((i) => b.star[i] === 2);
+    const gotBomb = hitCells.filter((i) => b.fuse[i] > 0);
     const posOf = (i: number) => ({ r: Math.floor(i / b.cols), c: i % b.cols });
     if (gotStar.length) events.push({ kind: 'star-collect', cells: gotStar.map(posOf) });
     for (const i of gotFairy) events.push({ kind: 'boss', act: 'free', pos: posOf(i) });
-    const gotRock = [...cleared].filter((i) => b.rock[i] > 0);
+    const gotRock = hitCells.filter((i) => b.rock[i] > 0);
     if (gotRock.length) events.push({ kind: 'rock-break', cells: gotRock.map(posOf) });
     if (gotBomb.length) events.push({ kind: 'bomb-defuse', cells: gotBomb.map(posOf) });
     for (const i of cleared) {
@@ -525,6 +528,9 @@ export function resolve(b: Board, rng: Rng, events: GameEvent[], swap: { x: Pos;
     for (const cr of creates) {
       b.cells[cr.idx] = cr.type;
       b.specials[cr.idx] = cr.special;
+      b.star[cr.idx] = 0;
+      b.fuse[cr.idx] = 0;
+      b.rock[cr.idx] = 0;
     }
     const { moves, spawns } = collapse(b, rng);
     if (moves.length) events.push({ kind: 'fall', moves });
