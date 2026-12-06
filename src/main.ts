@@ -359,7 +359,17 @@ function showPicker() {
     };
   });
   map.scrollTop = Math.max(0, py(unlocked - 1) - map.clientHeight * 0.6);
+  mapW = W;
 }
+
+/** 旋转屏幕/改变窗口宽度时,地图按新宽度重画,路保持居中。 */
+let mapW = 0;
+window.addEventListener('resize', () => {
+  const pick = $('pick');
+  if (pick.classList.contains('hidden')) return;
+  const w = $('map').clientWidth;
+  if (w && Math.abs(w - mapW) > 2) showPicker();
+});
 
 /** 把静态界面文字(HUD 标题、按钮、网页标题)换成当前语言。 */
 function applyStatic() {
