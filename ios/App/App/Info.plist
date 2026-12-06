@@ -52,6 +52,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIRequiresFullScreen~ipad</key>
+	<true/>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>

@@ -112,7 +112,7 @@
 
 
     #bar { position: fixed; left: 10px; bottom: 10px; z-index: 10; display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: none; }
-    @media (min-aspect-ratio: 9/10) { #bar { top: 50%; bottom: auto; transform: translateY(-50%); flex-direction: column; align-items: stretch; } #bar #homeBtn { padding: 10px 6px; font-size: 13px; } #bar .tool { align-self: center; } }
+    @media (min-aspect-ratio: 9/10) { #bar { top: calc(50% + 28px); bottom: auto; transform: translateY(-50%); flex-direction: column; align-items: stretch; } #bar #homeBtn { padding: 10px 6px; font-size: 13px; } #bar .tool { align-self: center; } }
     #bar > * { pointer-events: auto; }
     #bar.hidden { display: none; }
     #homeBtn { flex: none; padding: 8px 18px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }
