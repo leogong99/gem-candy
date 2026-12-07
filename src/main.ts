@@ -8,10 +8,12 @@ import { BossStage, bossFace, bossName } from './bossUi';
 import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
-const params = new URLSearchParams(location.search);
-const auto = params.has('autoplay') || params.has('bench');
+// 调试开关(?unlock ?level ?seed ?special ?demo ?autoplay ?bench ?fps ?test)只在开发环境生效;
+// 正式打包时 import.meta.env.DEV 被替换成 false,这些分支连同代码整段被摘掉,发布包里不带任何隐藏入口。
+const params = new URLSearchParams(import.meta.env.DEV ? location.search : '');
+const auto = import.meta.env.DEV && (params.has('autoplay') || params.has('bench'));
 
-if (params.has('unlock')) debugUnlock(Math.max(1, Number(params.get('unlock')) || 1));
+if (import.meta.env.DEV && params.has('unlock')) debugUnlock(Math.max(1, Number(params.get('unlock')) || 1));
 
 const view = new BoardView($('app'));
 let game!: Game;
@@ -20,8 +22,8 @@ let busy = false;
 let started = false;
 const stage = new BossStage(document.getElementById('boss')!);
 let selected: Pos | null = null;
-if (params.has('test')) {
-  // 自动化测试钩子:只在 ?test=1 时暴露
+if (import.meta.env.DEV && params.has('test')) {
+  // 自动化测试钩子:只在开发环境的 ?test=1 时暴露
   (window as unknown as Record<string, unknown>).__gc = {
     view,
     get game() { return game; },
@@ -30,7 +32,7 @@ if (params.has('test')) {
     get selected() { return selected; },
   };
 }
-let levelNo = params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadUnlocked();
+let levelNo = import.meta.env.DEV && params.has('level') ? Math.max(1, Number(params.get('level')) || 1) : loadUnlocked();
 
 const same = (a: Pos, b: Pos) => a.r === b.r && a.c === b.c;
 const adjacent = (a: Pos, b: Pos) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
@@ -164,11 +166,11 @@ function startLevel(n: number) {
   hammerMode = false;
   renderItems();
   // 每次开局换一个新种子:同一关再玩、失败重试,棋盘都不一样。?seed=N 可以固定(调试复现用)。
-  const seed = params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0;
+  const seed = import.meta.env.DEV && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0;
   game = new Game({ ...getLevel(n), seed });
   shown = new Tally(game.goals);
-  if (params.has('special')) debugSpecials();
-  if (params.has('demo')) demoStripe();
+  if (import.meta.env.DEV && params.has('special')) debugSpecials();
+  if (import.meta.env.DEV && params.has('demo')) demoStripe();
   view.build(game.board);
   view.setMonster(game.monster);
   stage.show(game.boss);
@@ -178,7 +180,7 @@ function startLevel(n: number) {
   busy = false;
   started = false;
   renderHud();
-  if (auto || params.has('demo')) {
+  if (auto || (import.meta.env.DEV && params.has('demo'))) {
     started = true;
     hideCard();
   } else showIntro();
@@ -571,7 +573,7 @@ canvas.addEventListener('pointerup', () => {
 });
 
 // ---- 渲染循环 ----
-const panel = params.has('fps') || params.has('bench') ? new FpsPanel() : null;
+const panel = import.meta.env.DEV && (params.has('fps') || params.has('bench')) ? new FpsPanel() : null;
 let last = 0;
 let lastSecond = -1;
 view.renderer.setAnimationLoop((time) => {
@@ -608,7 +610,7 @@ if (auto) {
   setTimeout(loop, 600);
 }
 
-if (params.has('level') || auto || params.has('demo')) startLevel(levelNo);
+if (import.meta.env.DEV && (params.has('level') || auto || params.has('demo'))) startLevel(levelNo);
 else showHome();
 
 // ?demo=row|col:摆好一个条纹球并自动触发,用来看它横着/竖着消一条的效果

@@ -51,7 +51,7 @@ export class BoardView {
     key.position.set(-4, 8, 10);
     this.scene.add(key, new THREE.HemisphereLight(0xdff3ff, 0xf3d9ff, 0.25));
     this.scene.add(this.root);
-    if (!new URLSearchParams(location.search).has('nobg')) this.scene.add(this.backdrop.group);
+    if (!(import.meta.env.DEV && new URLSearchParams(location.search).has('nobg'))) this.scene.add(this.backdrop.group);
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
