@@ -437,6 +437,21 @@ window.addEventListener('resize', () => {
   if (w && Math.abs(w - mapW) > 2) showPicker();
 });
 
+/** 标题做成一个字一个 span:彩虹渐变 + 逐字弹跳 + 闪烁的星星(样式在 index.html)。 */
+function buildLogo() {
+  const el = $('logoText');
+  const title = t('title');
+  const chars = Array.from(title);
+  const n = chars.filter((c) => c !== ' ').length;
+  const step = Math.min(42, Math.round(300 / Math.max(1, n)));
+  let k = 0;
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', title);
+  el.innerHTML =
+    chars.map((c, i) => (c === ' ' ? '<span class="lg gap" aria-hidden="true"></span>' : `<span class="lg" aria-hidden="true" style="--i:${i};--h:${(335 + k++ * step) % 360}">${c}</span>`)).join('') +
+    '<i class="sp s1" aria-hidden="true">✦</i><i class="sp s2" aria-hidden="true">✦</i><i class="sp s3" aria-hidden="true">✦</i>';
+}
+
 /** 把静态界面文字(HUD 标题、按钮、网页标题)换成当前语言。 */
 function applyStatic() {
   document.title = t('title');
@@ -444,7 +459,7 @@ function applyStatic() {
   const set = (id: string, v: string) => ($(id).textContent = v);
   set('kLevel', t('hud.level'));
   set('kScore', t('hud.score'));
-  set('logoText', t('title'));
+  buildLogo();
   $('pauseBtn').setAttribute('aria-label', t('pause.aria'));
   $('toolHammer').setAttribute('aria-label', t('item.hammer'));
   $('toolShuffle').setAttribute('aria-label', t('item.shuffle'));

@@ -66,7 +66,17 @@
     #pick.hidden { display: none; }
     #mapTop { display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 14px) 14px 8px; }
     #mapTop { justify-content: center; }
-    #mapTop .logo { font-size: clamp(19px, 6.4vw, 28px); letter-spacing: 2px; white-space: nowrap; padding: 0 64px; color: #fff; text-shadow: 0 2px 0 #7c5cff, 0 4px 0 #5b8cff, 0 8px 14px rgba(80,70,160,.35); }
+    /* 标题:糖果彩虹字,逐字弹跳成波浪,周围有闪烁的小星星 */
+    #mapTop .logo { position: relative; display: inline-flex; align-items: center; justify-content: center; font-size: clamp(22px, 7.4vw, 34px); line-height: 1.15; letter-spacing: 1px; white-space: nowrap; padding: 4px 56px 2px; }
+    #mapTop .logo .lg { display: inline-block; font-size: inherit; font-weight: 900; color: hsl(var(--h) 95% 62%); -webkit-text-stroke: 5px #fff; paint-order: stroke fill; filter: drop-shadow(0 3px 0 hsl(var(--h) 65% 42%)) drop-shadow(0 6px 7px rgba(80,70,160,.3)); transform-origin: 50% 85%; animation: lgWave 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * .09s); }
+    #mapTop .logo .lg.gap { width: .32em; }
+    #mapTop .logo .sp { position: absolute; font-style: normal; color: #ffd34d; text-shadow: 0 0 6px #fff, 0 0 12px #ffb703; animation: lgTwinkle 2.2s ease-in-out infinite; pointer-events: none; }
+    #mapTop .logo .s1 { left: 38px; top: -4px; font-size: 16px; }
+    #mapTop .logo .s2 { right: 40px; top: 0; font-size: 20px; animation-delay: .7s; }
+    #mapTop .logo .s3 { right: 90px; bottom: -6px; font-size: 13px; animation-delay: 1.4s; }
+    @keyframes lgWave { 0%, 55%, 100% { transform: translateY(0) rotate(0) scale(1); } 25% { transform: translateY(-7px) rotate(-5deg) scale(1.1); } 40% { transform: translateY(1px) rotate(2deg) scale(.97); } }
+    @keyframes lgTwinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+    @media (prefers-reduced-motion: reduce) { #mapTop .logo .lg, #mapTop .logo .sp { animation: none; } #mapTop .logo .sp { opacity: .9; } }
     #mapTop span { font-weight: 900; font-size: 20px; color: var(--ink); }
     #mapTop button { flex: none; padding: 8px 16px; font-size: 15px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 3px 10px rgba(80,70,160,.18); }
     #map { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; -webkit-overflow-scrolling: touch; }
