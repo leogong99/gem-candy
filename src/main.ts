@@ -46,7 +46,7 @@ const adjacent = (a: Pos, b: Pos) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) =
 const fmtTime = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
 
 // ---- HUD ----
-function goalHtml(g: Goal, v: number, done: boolean) {
+function goalInfo(g: Goal, v: number, done: boolean) {
   const pct = Math.min(100, (v / g.target) * 100);
   let label = '';
   if (g.kind === 'score') label = `${t('goal.score')} ${Math.min(v, g.target)}/${g.target}`;
@@ -57,13 +57,26 @@ function goalHtml(g: Goal, v: number, done: boolean) {
   if (g.kind === 'rock') label = `🪨 ${t('goal.rock')} ${Math.min(v, g.target)}/${g.target}`;
   if (g.kind === 'boss') label = `${game.boss ? bossFace(game.boss.chapter) : '👑'} ${t(`line.boss.${game.boss?.kind ?? 'battle'}` as Key, { name: game.boss ? bossName(game.boss.chapter) : '' })}`;
   if (g.kind === 'monster') label = `👾 ${t('goal.monster')} ${Math.min(v, g.target)}/${g.target}`;
-  return `<div class="glass chip${done ? ' done' : ''}">${label}${done ? ' ✓' : ''}<div class="bar" style="width:${pct}%"></div></div>`;
+  return { label: label + (done ? ' ✓' : ''), pct, done };
 }
 
 function renderHud() {
   $('lvl').textContent = String(game.config.id);
   $('score').textContent = String(shown.score);
-  $('goals').innerHTML = game.goals.map((g, i) => goalHtml(g, shown.value(i), shown.done(i))).join('');
+  // 目标 chip 原位更新(而不是整段重建),进度条的宽度过渡动画才能播出来
+  const box = $('goals');
+  const info = game.goals.map((g, i) => goalInfo(g, shown.value(i), shown.done(i)));
+  if (box.children.length !== info.length) {
+    box.innerHTML = info.map((x) => `<div class="glass chip${x.done ? ' done' : ''}"><span class="lbl">${x.label}</span><div class="bar" style="width:${x.pct}%"></div></div>`).join('');
+  } else {
+    info.forEach((x, i) => {
+      const chip = box.children[i] as HTMLElement;
+      chip.classList.toggle('done', x.done);
+      const lbl = chip.querySelector('.lbl')!;
+      if (lbl.innerHTML !== x.label) lbl.innerHTML = x.label;
+      (chip.querySelector('.bar') as HTMLElement).style.width = `${x.pct}%`;
+    });
+  }
   const timed = game.config.limit.kind === 'time';
   $('limitK').textContent = timed ? t('hud.time') : t('hud.moves');
   $('limit').textContent = timed ? fmtTime(game.timeLeft) : String(game.movesLeft);
@@ -116,11 +129,34 @@ function goalLine(g: Goal, c: ReturnType<typeof getLevel>) {
   return t('line.make', { n: g.target });
 }
 
+let cardReturnFocus: HTMLElement | null = null;
 function showCard(html: string) {
-  $('card').innerHTML = html;
+  const card = $('card');
+  const wasHidden = $('overlay').classList.contains('hidden');
+  if (wasHidden) cardReturnFocus = document.activeElement as HTMLElement | null;
+  card.innerHTML = html;
+  const h2 = card.querySelector('h2');
+  if (h2) h2.id = 'cardTitle';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  if (h2) card.setAttribute('aria-labelledby', 'cardTitle');
   $('overlay').classList.remove('hidden');
+  card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // 打开就把焦点放进弹窗
 }
-const hideCard = () => $('overlay').classList.add('hidden');
+function hideCard() {
+  $('overlay').classList.add('hidden');
+  cardReturnFocus?.focus?.({ preventScroll: true });
+  cardReturnFocus = null;
+}
+// 弹窗里 Tab 不会跑到后面的按钮上
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Tab' || $('overlay').classList.contains('hidden')) return;
+  const f = [...$('card').querySelectorAll<HTMLElement>('button')];
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement as HTMLElement);
+  ev.preventDefault();
+  f[(i + (ev.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+});
 
 function showIntro() {
   const c = game.config;
@@ -190,6 +226,7 @@ function startLevel(n: number) {
   const seed = import.meta.env.DEV && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0;
   game = new Game({ ...getLevel(n), seed });
   shown = new Tally(game.goals);
+  $('goals').innerHTML = ''; // 新关卡的 chip 重新生成,进度条不要从上一关的宽度倒着缩
   if (import.meta.env.DEV && params.has('special')) debugSpecials();
   if (import.meta.env.DEV && params.has('demo')) demoStripe();
   view.build(game.board);
