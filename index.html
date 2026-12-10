@@ -12,10 +12,10 @@
   <style>
     :root { --ink: #2B2A5C; --accent: #7C5CFF; --aqua: #22D3EE; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(60% 40% at 20% 15%, rgba(255,255,255,.75), transparent 70%), radial-gradient(50% 35% at 85% 85%, rgba(255,214,236,.8), transparent 70%), linear-gradient(180deg,#BFE6FF 0%,#DCD2FF 52%,#FFD3EA 100%); font-family: -apple-system, "PingFang SC", system-ui, sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; }
-    #app { position: fixed; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 132px); }
+    #app { position: fixed; inset: 0; } /* 画布铺满全屏,HUD 浮在上面;棋盘避让 HUD/工具栏由 main.ts 的 layoutBoard 量出来 */
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
-    #hud { z-index: 6; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 12px; right: 12px; pointer-events: none; }
+    #hud { z-index: 6; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); pointer-events: none; }
     .row { display: flex; gap: 8px; align-items: stretch; }
     .glass { background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); border-radius: 14px; box-shadow: 0 4px 14px rgba(80,70,160,.12); backdrop-filter: blur(6px); }
     .stat { flex: 1; padding: 6px 10px; text-align: center; }
@@ -69,7 +69,7 @@
 
     #pick { position: fixed; inset: 0; z-index: 16; background: linear-gradient(180deg, rgba(186,228,255,.72), rgba(224,212,255,.78) 50%, rgba(255,208,234,.82)); display: flex; flex-direction: column; }
     #pick.hidden { display: none; }
-    #mapTop { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
+    #mapTop { display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 14px) 14px 8px; }
     #mapTop { justify-content: center; }
     #mapTop .logo { font-size: 28px; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 0 #7c5cff, 0 4px 0 #5b8cff, 0 8px 14px rgba(80,70,160,.35); }
     #mapTop span { font-weight: 900; font-size: 20px; color: var(--ink); }
@@ -111,8 +111,8 @@
     .deco { position: absolute; font-size: 34px; opacity: .95; filter: drop-shadow(0 4px 3px rgba(60,50,120,.2)); pointer-events: none; animation: bob 4s ease-in-out infinite; }
 
 
-    #bar { position: fixed; left: 10px; bottom: 10px; z-index: 10; display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: none; }
-    @media (min-aspect-ratio: 9/10) { #bar { top: calc(50% + 28px); bottom: auto; transform: translateY(-50%); flex-direction: column; align-items: stretch; } #bar #homeBtn { padding: 10px 6px; font-size: 13px; } #bar .tool { align-self: center; } }
+    #bar { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: 10; display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: none; }
+    @media (min-aspect-ratio: 9/10) { #hud { left: calc(max(10px, env(safe-area-inset-left)) + 76px); } .stat { padding: 3px 8px; } .stat .v { font-size: 18px; line-height: 1.1; } #goals, #boss { margin-top: 5px; } #boss { padding: 3px 10px 3px 6px; } #boss .bface { font-size: 34px; } #bar { top: calc(50% + 28px); bottom: auto; transform: translateY(-50%); flex-direction: column; align-items: stretch; } #bar #homeBtn { padding: 10px 6px; font-size: 13px; } #bar .tool { align-self: center; } }
     #bar > * { pointer-events: auto; }
     #bar.hidden { display: none; }
     #homeBtn { flex: none; padding: 8px 18px; font-size: 14px; border-radius: 999px; background: rgba(255,255,255,.85); color: var(--ink); box-shadow: 0 4px 12px rgba(80,70,160,.2); }

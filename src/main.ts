@@ -150,12 +150,24 @@ function showResult(won: boolean, stars: number) {
 }
 
 // ---- 关卡流程 ----
-/** 道具栏:宽屏时竖排在左边,窄屏时横排在左下角;棋盘让出对应的位置。 */
-function layoutBar() {
+/**
+ * 棋盘避让:画布铺满全屏,HUD 和道具栏浮在上面,这里量它们实际占的位置,
+ * 棋盘只在剩下的区域里居中缩放(不再写死 132px / 96px / 76px,也自动算上刘海和底部横条)。
+ */
+function layoutBoard() {
+  const hud = $('hud');
+  const bar = $('bar');
+  const top = hud.style.display === 'none' ? 0 : hud.getBoundingClientRect().bottom + 6;
+  view.setTopInset(Math.round(top));
+  if (bar.classList.contains('hidden')) return view.setSideInsets(0, 0);
+  const r = bar.getBoundingClientRect();
   const wide = window.innerWidth / window.innerHeight >= 0.9;
-  view.setSideInsets(wide ? 96 : 0, wide ? 0 : 76);
+  if (wide) view.setSideInsets(Math.round(r.right + 8), 0);
+  else view.setSideInsets(0, Math.round(window.innerHeight - r.top + 6));
 }
-window.addEventListener('resize', layoutBar);
+window.addEventListener('resize', layoutBoard);
+// 目标 chip 换行、Boss 舞台出现/消失,HUD 高度会变,棋盘跟着重新排
+new ResizeObserver(layoutBoard).observe($('hud'));
 
 function startLevel(n: number) {
   levelNo = n;
@@ -174,8 +186,7 @@ function startLevel(n: number) {
   view.build(game.board);
   view.setMonster(game.monster);
   stage.show(game.boss);
-  view.setTopInset(game.boss ? stage.height + 8 : 0);
-  layoutBar();
+  layoutBoard();
   selected = null;
   busy = false;
   started = false;
