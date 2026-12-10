@@ -120,7 +120,9 @@ const dict = {
     'chest.title': '宝箱开啦!',
     'chest.ok': '收下',
     'chest.locked': '通过第 {n} 关就能打开',
-    langBtn: 'EN',
+    'menu.title': '菜单',
+    'menu.lang': '语言',
+    'menu.close': '关闭',
   },
   en: {
     title: 'Sugar Sparkle',
@@ -239,7 +241,9 @@ const dict = {
     'chest.title': 'Chest opened!',
     'chest.ok': 'Collect',
     'chest.locked': 'Clear level {n} to open',
-    langBtn: '中文',
+    'menu.title': 'Menu',
+    'menu.lang': 'Language',
+    'menu.close': 'Close',
   },
 } as const;
 

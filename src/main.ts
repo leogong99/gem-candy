@@ -144,6 +144,7 @@ function showCard(html: string) {
   card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // 打开就把焦点放进弹窗
 }
 function hideCard() {
+  menuOpen = false;
   $('overlay').classList.add('hidden');
   cardReturnFocus?.focus?.({ preventScroll: true });
   cardReturnFocus = null;
@@ -342,7 +343,7 @@ function showPicker() {
     const wd = WORLDS[w % WORLDS.length];
     // 横幅放在路的另一侧,不再压住关卡节点的星星/分数/皇冠
     const nearX = (px(w * 10) + px(Math.max(0, w * 10 - 1))) / 2;
-    const hw = Math.min(130, W / 2 - 12);
+    const hw = Math.min(100, W / 2 - 12);
     const cx = nearX >= W / 2 ? 12 + hw : W - 12 - hw;
     const cy = w === 0 ? py(0) + 62 : py(w * 10) + gap / 2;
     return `<div class="banner" style="left:${cx}px;top:${cy - 16}px">${t('chapter', { n: w + 1 })} · ${t(`world.${wd.name}` as Key)}</div>`;
@@ -448,41 +449,73 @@ function applyStatic() {
   $('toolHammer').setAttribute('aria-label', t('item.hammer'));
   $('toolShuffle').setAttribute('aria-label', t('item.shuffle'));
   $('toolHint').setAttribute('aria-label', t('item.hint'));
-  set('langBtn', t('langBtn'));
+  $('menuBtn').setAttribute('aria-label', t('menu.title'));
 }
 applyStatic();
-$('langBtn').onclick = () => {
-  setLang(lang() === 'zh' ? 'en' : 'zh');
-  location.reload();
-};
 
 // ---- 暂停面板:继续 / 重新开始 / 回地图(要确认) / 声音 / 震动 ----
-function renderPause(confirmQuit = false) {
+/** 声音 / 震动两个开关(暂停面板和地图菜单共用)。 */
+function settingsRows() {
   const st = loadSettings();
   const tog = (id: string, label: string, on: boolean) =>
     `<button class="toggle${on ? '' : ' off'}" id="${id}" role="switch" aria-checked="${on}">${label}<b>${t(on ? 'set.on' : 'set.off')}</b></button>`;
-  showCard(`<h2>${t('pause.title')}</h2>
-    <div class="rows">${tog('tgSound', t('set.sound'), st.sound)}${tog('tgHaptics', t('set.haptics'), st.haptics)}</div>
-    <div class="btns"><button id="pResume">${t('pause.resume')}</button></div>
-    ${confirmQuit ? `<div class="sub hint" style="margin-top:12px">${t('pause.quitHint')}</div>` : ''}
-    <div class="btns" style="margin-top:10px"><button class="alt" id="pRestart">${t('pause.restart')}</button><button class="${confirmQuit ? 'danger' : 'alt'}" id="pQuit">${t(confirmQuit ? 'pause.quitSure' : 'pause.quit')}</button></div>`);
-  $('pResume').onclick = closePause;
-  $('pRestart').onclick = () => startLevel(levelNo);
-  $('pQuit').onclick = () => (confirmQuit ? showHome() : renderPause(true));
+  return `<div class="rows">${tog('tgSound', t('set.sound'), st.sound)}${tog('tgHaptics', t('set.haptics'), st.haptics)}</div>`;
+}
+function bindSettings(rerender: () => void) {
   $('tgSound').onclick = () => {
     const s = loadSettings();
     s.sound = !s.sound;
     saveSettings(s);
     setSoundEnabled(s.sound);
-    renderPause(confirmQuit);
+    rerender();
   };
   $('tgHaptics').onclick = () => {
     const s = loadSettings();
     s.haptics = !s.haptics;
     saveSettings(s);
     setHaptics(s.haptics);
-    renderPause(confirmQuit);
+    rerender();
   };
+}
+
+// ---- 地图页的汉堡菜单:语言 / 声音 / 震动 ----
+let menuOpen = false;
+function renderMenu() {
+  menuOpen = true;
+  const cur = lang();
+  const seg = (l: 'zh' | 'en', name: string) => `<button id="lang-${l}" aria-pressed="${cur === l}">${name}</button>`;
+  showCard(`<h2>${t('menu.title')}</h2>
+    <div class="sub" style="text-align:left;margin-bottom:6px">${t('menu.lang')}</div>
+    <div class="seg">${seg('zh', '中文')}${seg('en', 'English')}</div>
+    ${settingsRows()}
+    <div class="btns"><button class="alt" id="menuClose">${t('menu.close')}</button></div>`);
+  $('menuClose').onclick = closeMenu;
+  bindSettings(renderMenu);
+  for (const l of ['zh', 'en'] as const) {
+    $(`lang-${l}`).onclick = () => {
+      if (l === lang()) return;
+      setLang(l);
+      location.reload(); // 在地图页,没有进行中的关卡,直接重载换语言
+    };
+  }
+}
+function closeMenu() {
+  if (!menuOpen) return;
+  menuOpen = false;
+  hideCard();
+}
+$('menuBtn').onclick = renderMenu;
+
+function renderPause(confirmQuit = false) {
+  showCard(`<h2>${t('pause.title')}</h2>
+    ${settingsRows()}
+    <div class="btns"><button id="pResume">${t('pause.resume')}</button></div>
+    ${confirmQuit ? `<div class="sub hint" style="margin-top:12px">${t('pause.quitHint')}</div>` : ''}
+    <div class="btns" style="margin-top:10px"><button class="alt" id="pRestart">${t('pause.restart')}</button><button class="${confirmQuit ? 'danger' : 'alt'}" id="pQuit">${t(confirmQuit ? 'pause.quitSure' : 'pause.quit')}</button></div>`);
+  $('pResume').onclick = closePause;
+  $('pRestart').onclick = () => startLevel(levelNo);
+  $('pQuit').onclick = () => (confirmQuit ? showHome() : renderPause(true));
+  bindSettings(() => renderPause(confirmQuit));
 }
 function openPause() {
   if (!started || paused || game.status !== 'playing') return;
@@ -500,11 +533,14 @@ function closePause() {
 }
 $('pauseBtn').onclick = openPause;
 $('overlay').addEventListener('pointerdown', (ev) => {
-  if (paused && ev.target === $('overlay')) closePause(); // 点面板外面 = 继续
+  if (ev.target !== $('overlay')) return;
+  if (paused) closePause(); // 点面板外面 = 继续
+  else closeMenu();
 });
 window.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape') return;
-  if (paused) closePause();
+  if (menuOpen) closeMenu();
+  else if (paused) closePause();
   else openPause();
 });
 

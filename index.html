@@ -100,7 +100,11 @@
     .chest { position: absolute; font-size: 34px; z-index: 2; animation: hop 2.2s ease-in-out infinite; filter: drop-shadow(0 3px 3px rgba(60,50,120,.3)); }
     .cloud { position: absolute; left: 0; opacity: .8; pointer-events: none; animation: drift 24s linear infinite alternate; }
     @keyframes drift { from { transform: translateX(-30px); } to { transform: translateX(60px); } }
-    #langBtn { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); border: 0; border-radius: 14px; padding: 6px 12px; font-size: 14px; font-weight: 800; color: #5b4bd6; background: rgba(255,255,255,.85); box-shadow: 0 2px 6px rgba(80,60,160,.2); cursor: pointer; }
+    #menuBtn { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 10px); flex: none; width: 44px; height: 44px; padding: 0; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(255,255,255,.88); box-shadow: 0 3px 10px rgba(80,60,160,.22); }
+    #menuBtn i { display: block; width: 20px; height: 3px; border-radius: 2px; background: var(--ink); }
+    .seg { display: flex; gap: 8px; margin-bottom: 8px; }
+    .seg button { padding: 10px 0; font-size: 16px; color: var(--ink); background: #f1edff; box-shadow: none; }
+    .seg button[aria-pressed="true"] { color: #fff; background: #6a45ee; }
     #mapTop { position: relative; }
     .deco3 { position: absolute; pointer-events: none; animation: bob 6s ease-in-out infinite; }
     .deco { position: absolute; font-size: 34px; opacity: .95; filter: drop-shadow(0 4px 3px rgba(60,50,120,.2)); pointer-events: none; animation: bob 4s ease-in-out infinite; }
@@ -152,7 +156,7 @@
   <div id="combo" aria-live="polite"></div>
   <div id="flash"></div>
   <div id="app"></div>
-  <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="langBtn">EN</button></div><div id="map"><div id="mapInner"></div></div></div>
+  <div id="pick" class="hidden"><div id="mapTop"><span class="logo" id="logoText">闪糖物语</span><button id="menuBtn" aria-label="Menu" aria-haspopup="dialog"><i></i><i></i><i></i></button></div><div id="map"><div id="mapInner"></div></div></div>
   <div id="bar" class="hidden">
     <button class="tool" id="toolHammer" aria-label="锤子"><svg viewBox="0 0 48 48" class="ic"><defs><linearGradient id="gH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9ec7"/><stop offset="1" stop-color="#ff4d8d"/></linearGradient><linearGradient id="gW" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#f6b73c"/></linearGradient></defs><g transform="rotate(40 24 24)"><rect x="21" y="18" width="6" height="26" rx="3" fill="url(#gW)" stroke="#fff" stroke-width="1.5"/><rect x="9" y="5" width="30" height="17" rx="6" fill="url(#gH)" stroke="#fff" stroke-width="2"/><rect x="13" y="8" width="12" height="4" rx="2" fill="#fff" opacity=".6"/><rect x="29" y="8" width="3" height="11" rx="1.5" fill="#fff" opacity=".35"/></g></svg><span class="n" id="nHammer">0</span></button>
     <button class="tool" id="toolShuffle" aria-label="洗牌"><svg viewBox="0 0 48 48" class="ic"><defs><linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf0c2"/><stop offset="1" stop-color="#1fb58a"/></linearGradient></defs><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16h8c8 0 8 16 16 16h5" stroke="#fff" stroke-width="9"/><path d="M9 32h8c3 0 5-2 6.500-4.500M26 20.500C28 17.500 30 16 33 16h5" stroke="#fff" stroke-width="9"/><path d="M9 16h8c8 0 8 16 16 16h5" stroke="url(#gS)" stroke-width="5"/><path d="M9 32h8c3 0 5-2 6.500-4.500M26 20.500C28 17.500 30 16 33 16h5" stroke="url(#gS)" stroke-width="5"/></g><path d="M36 9l8 7-8 7z" fill="url(#gS)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M36 25l8 7-8 7z" fill="url(#gS)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><span class="n" id="nShuffle">0</span></button>
