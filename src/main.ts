@@ -1,11 +1,12 @@
 import { findHint, Game, getLevel, RAINBOW_TYPE, Special, Tally, type GameEvent, type Goal, type Pos } from './core';
-import { sfx, unlockAudio } from './audio/sfx';
+import { setSoundEnabled, sfx, unlockAudio } from './audio/sfx';
+import { setHaptics } from './feedback';
 import { FpsPanel } from './debug/fpsPanel';
 import { GEM_COLORS } from './render/gems';
 import { BoardView } from './render/boardView';
 import { lang, setLang, t, type Key } from './i18n';
 import { BossStage, bossFace, bossName } from './bossUi';
-import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadStars, loadUnlocked, markChest, recordScore, recordWin, useItem, type ItemKind } from './progress';
+import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadSettings, loadStars, loadUnlocked, markChest, recordScore, recordWin, saveSettings, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 // 调试开关(?unlock ?level ?seed ?special ?demo ?autoplay ?bench ?fps ?test)只在开发环境生效;
@@ -20,6 +21,12 @@ let game!: Game;
 let shown!: Tally; // 界面显示用的得分/进度,跟着动画一个事件一个事件累加
 let busy = false;
 let started = false;
+let paused = false;
+{
+  const st = loadSettings();
+  setSoundEnabled(st.sound);
+  setHaptics(st.haptics);
+}
 const stage = new BossStage(document.getElementById('boss')!);
 let selected: Pos | null = null;
 if (import.meta.env.DEV && params.has('test')) {
@@ -130,6 +137,7 @@ function showIntro() {
 }
 
 function showResult(won: boolean, stars: number) {
+  paused = false;
   const next = won ? levelNo + 1 : levelNo;
   if (won) recordWin(levelNo, stars);
   const rec = recordScore(levelNo, game.tally.score);
@@ -171,6 +179,7 @@ new ResizeObserver(layoutBoard).observe($('hud'));
 
 function startLevel(n: number) {
   levelNo = n;
+  paused = false;
   $('pick').classList.add('hidden');
   $('hud').style.display = '';
   $('combo').style.display = '';
@@ -200,6 +209,7 @@ function startLevel(n: number) {
 // ---- 关卡地图(就是开始页面) ----
 function showHome() {
   started = false;
+  paused = false;
   busy = false;
   selected = null;
   view.clear();
@@ -397,7 +407,10 @@ function applyStatic() {
   set('kLevel', t('hud.level'));
   set('kScore', t('hud.score'));
   set('logoText', t('title'));
-  set('homeBtn', t('map'));
+  $('pauseBtn').setAttribute('aria-label', t('pause.aria'));
+  $('toolHammer').setAttribute('aria-label', t('item.hammer'));
+  $('toolShuffle').setAttribute('aria-label', t('item.shuffle'));
+  $('toolHint').setAttribute('aria-label', t('item.hint'));
   set('langBtn', t('langBtn'));
 }
 applyStatic();
@@ -406,7 +419,57 @@ $('langBtn').onclick = () => {
   location.reload();
 };
 
-$('homeBtn').onclick = showHome;
+// ---- 暂停面板:继续 / 重新开始 / 回地图(要确认) / 声音 / 震动 ----
+function renderPause(confirmQuit = false) {
+  const st = loadSettings();
+  const tog = (id: string, label: string, on: boolean) =>
+    `<button class="toggle${on ? '' : ' off'}" id="${id}" role="switch" aria-checked="${on}">${label}<b>${t(on ? 'set.on' : 'set.off')}</b></button>`;
+  showCard(`<h2>${t('pause.title')}</h2>
+    <div class="rows">${tog('tgSound', t('set.sound'), st.sound)}${tog('tgHaptics', t('set.haptics'), st.haptics)}</div>
+    <div class="btns"><button id="pResume">${t('pause.resume')}</button></div>
+    ${confirmQuit ? `<div class="sub hint" style="margin-top:12px">${t('pause.quitHint')}</div>` : ''}
+    <div class="btns" style="margin-top:10px"><button class="alt" id="pRestart">${t('pause.restart')}</button><button class="${confirmQuit ? 'danger' : 'alt'}" id="pQuit">${t(confirmQuit ? 'pause.quitSure' : 'pause.quit')}</button></div>`);
+  $('pResume').onclick = closePause;
+  $('pRestart').onclick = () => startLevel(levelNo);
+  $('pQuit').onclick = () => (confirmQuit ? showHome() : renderPause(true));
+  $('tgSound').onclick = () => {
+    const s = loadSettings();
+    s.sound = !s.sound;
+    saveSettings(s);
+    setSoundEnabled(s.sound);
+    renderPause(confirmQuit);
+  };
+  $('tgHaptics').onclick = () => {
+    const s = loadSettings();
+    s.haptics = !s.haptics;
+    saveSettings(s);
+    setHaptics(s.haptics);
+    renderPause(confirmQuit);
+  };
+}
+function openPause() {
+  if (!started || paused || game.status !== 'playing') return;
+  paused = true;
+  hammerMode = false;
+  renderItems();
+  view.select(null);
+  selected = null;
+  renderPause();
+}
+function closePause() {
+  if (!paused) return;
+  paused = false;
+  hideCard();
+}
+$('pauseBtn').onclick = openPause;
+$('overlay').addEventListener('pointerdown', (ev) => {
+  if (paused && ev.target === $('overlay')) closePause(); // 点面板外面 = 继续
+});
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  if (paused) closePause();
+  else openPause();
+});
 
 function debugSpecials() {
   const b = game.board;
@@ -525,7 +588,7 @@ async function attempt(a: Pos, b: Pos) {
 const canvas = view.renderer.domElement;
 let start: { cell: Pos; x: number; y: number } | null = null;
 const isFrozen = (p: Pos) => game.board.ice[p.r * game.board.cols + p.c] > 0;
-const canPlay = () => started && !busy && game.status === 'playing';
+const canPlay = () => started && !paused && !busy && game.status === 'playing';
 
 canvas.addEventListener('pointerdown', (ev) => {
   unlockAudio();
@@ -599,7 +662,7 @@ view.renderer.setAnimationLoop((time) => {
   view.render();
   panel?.tick(raw, time, view.renderer);
   // 限时关:没有动画在播、已经开始时才走表
-  if (started && !busy && game.status === 'playing' && game.config.limit.kind === 'time') {
+  if (started && !paused && !busy && game.status === 'playing' && game.config.limit.kind === 'time') {
     const ev = game.tick(dt / 1000);
     const sec = Math.ceil(game.timeLeft);
     if (sec !== lastSecond) {

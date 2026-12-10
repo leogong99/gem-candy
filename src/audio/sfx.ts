@@ -1,5 +1,14 @@
 /** 用 WebAudio 合成音效,不需要音频文件。浏览器要求先有用户操作,首次点击时 unlock。 */
 let ctx: AudioContext | null = null;
+let enabled = true;
+
+/** 声音开关:关掉时挂起音频上下文,所有音效(都走 tone)自然静音。 */
+export function setSoundEnabled(on: boolean) {
+  enabled = on;
+  if (!ctx) return;
+  if (on) void ctx.resume();
+  else void ctx.suspend();
+}
 
 export function unlockAudio() {
   if (!ctx) {
@@ -7,11 +16,11 @@ export function unlockAudio() {
     if (!AC) return;
     ctx = new AC();
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (enabled && ctx.state === 'suspended') void ctx.resume();
 }
 
 function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
-  if (!ctx || ctx.state !== 'running') return;
+  if (!enabled || !ctx || ctx.state !== 'running') return;
   const t0 = ctx.currentTime + delay;
   const o = ctx.createOscillator();
   const g = ctx.createGain();

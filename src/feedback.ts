@@ -3,7 +3,13 @@ import { sfx } from './audio/sfx';
 
 type Handler<K extends GameEvent['kind']> = (e: Extract<GameEvent, { kind: K }>) => void;
 
+let hapticsOn = true;
+export const setHaptics = (on: boolean) => {
+  hapticsOn = on;
+};
+
 const buzz = (ms: number | number[]) => {
+  if (!hapticsOn) return;
   try {
     navigator.vibrate?.(ms);
   } catch {

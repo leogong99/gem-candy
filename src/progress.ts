@@ -4,6 +4,7 @@ const STARS_KEY = 'gemcandy.stars';
 const BEST_KEY = 'gemcandy.best';
 const ITEMS_KEY = 'gemcandy.items';
 const CHESTS_KEY = 'gemcandy.chests';
+const SETTINGS_KEY = 'gemcandy.settings';
 
 const read = <T>(key: string, fallback: T, parse: (s: string) => T): T => {
   try {
@@ -81,6 +82,11 @@ export function addItem(kind: ItemKind, n = 1) {
   it[kind] += n;
   saveItems(it);
 }
+
+/** 设置:声音、震动。默认都开。 */
+export type Settings = { sound: boolean; haptics: boolean };
+export const loadSettings = (): Settings => read(SETTINGS_KEY, { sound: true, haptics: true }, (s) => ({ sound: true, haptics: true, ...(JSON.parse(s) as Partial<Settings>) }));
+export const saveSettings = (s: Settings) => write(SETTINGS_KEY, JSON.stringify(s));
 
 /** 已经领过的宝箱(用第几关标记)。 */
 export const loadChests = (): number[] => read(CHESTS_KEY, [] as number[], (s) => JSON.parse(s) as number[]);
