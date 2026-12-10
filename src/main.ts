@@ -293,7 +293,12 @@ function showPicker() {
   // 世界横幅
   const banners = Array.from({ length: worldCount }, (_, w) => {
     const wd = WORLDS[w % WORLDS.length];
-    return `<div class="banner" style="top:${w === 0 ? py(0) + 56 : py(w * 10) + gap / 2 + 4}px">${t('chapter', { n: w + 1 })} · ${t(`world.${wd.name}` as Key)}</div>`;
+    // 横幅放在路的另一侧,不再压住关卡节点的星星/分数/皇冠
+    const nearX = (px(w * 10) + px(Math.max(0, w * 10 - 1))) / 2;
+    const hw = Math.min(130, W / 2 - 12);
+    const cx = nearX >= W / 2 ? 12 + hw : W - 12 - hw;
+    const cy = w === 0 ? py(0) + 62 : py(w * 10) + gap / 2;
+    return `<div class="banner" style="left:${cx}px;top:${cy - 16}px">${t('chapter', { n: w + 1 })} · ${t(`world.${wd.name}` as Key)}</div>`;
   }).join('');
   // 背景里随机散落的大大小小糖果物件(软糖球、甜甜圈、星星、宝石、棒棒糖、方糖、包装糖),不再只堆在两边
   const shape = (kind: number, hue: number, id: string) => {
@@ -392,7 +397,6 @@ function applyStatic() {
   set('kLevel', t('hud.level'));
   set('kScore', t('hud.score'));
   set('logoText', t('title'));
-  set('homeBtn', t('map'));
   set('homeBtn', t('map'));
   set('langBtn', t('langBtn'));
 }
