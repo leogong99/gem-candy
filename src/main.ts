@@ -9,6 +9,28 @@ import { BossStage, bossFace, bossName } from './bossUi';
 import { addItem, debugUnlock, ITEM_KINDS, loadBest, loadChests, loadItems, loadSettings, loadStars, loadUnlocked, markChest, recordScore, recordWin, saveSettings, useItem, type ItemKind } from './progress';
 
 const $ = (id: string) => document.getElementById(id)!;
+
+/**
+ * 安全区兜底:iOS 真机上个别情况 env(safe-area-inset-top) 会是 0,标题就被状态栏/灵动岛盖住。
+ * 只在"原生 iOS、网页铺满整个屏幕(没被原生层挤下去)、系统报 0"时,按全面屏 iPhone 的常见值补上。
+ */
+function applySafeAreaFallback() {
+  const cap = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+  if (cap?.getPlatform?.() !== 'ios') return;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const top = parseFloat(cs.paddingTop) || 0;
+  const bottom = parseFloat(cs.paddingBottom) || 0;
+  probe.remove();
+  const fullScreen = Math.abs(window.innerHeight - screen.height) < 4;
+  const tall = Math.max(screen.width, screen.height) >= 812; // 刘海/灵动岛机型
+  const root = document.documentElement.style;
+  if (fullScreen && tall && top < 20) root.setProperty('--sat', '59px');
+  if (fullScreen && tall && bottom < 20) root.setProperty('--sab', '34px');
+}
+applySafeAreaFallback();
 // 调试开关(?unlock ?level ?seed ?special ?demo ?autoplay ?bench ?fps ?test)只在开发环境生效;
 // 正式打包时 import.meta.env.DEV 被替换成 false,这些分支连同代码整段被摘掉,发布包里不带任何隐藏入口。
 const params = new URLSearchParams(import.meta.env.DEV ? location.search : '');
